@@ -53,7 +53,7 @@ describe('Accounts: diner password, visits and staff profile', () => {
       .post('/api/v1/attentions')
       .set(as(diner.token))
       .send({
-        tableToken: qrToken,
+        qrToken,
         requestId: randomUUID(),
         items: [{ productId, quantity: 2 }],
       })

@@ -23,6 +23,7 @@ import { ConfigService } from '@nestjs/config';
 import { DiningTablesService } from '../../../application/dining-tables/dining-tables.service.js';
 import { CreateDiningTableDto } from '../dto/dining-tables/create-dining-table.dto.js';
 import {
+  CreatedDiningTableResponseDto,
   GeneratedQrResponseDto,
   GenerateQrDto,
 } from '../dto/dining-tables/dining-table-qr.dto.js';
@@ -62,13 +63,10 @@ export class DiningTablesController {
     @Body() dto: GenerateQrDto,
   ): Promise<GeneratedQrResponseDto> {
     const { table, token } = await this.diningTablesService.generateQr(id, dto);
-    const appUrl = this.configService
-      .get<string>('PUBLIC_APP_URL', 'http://localhost:5173')
-      .replace(/\/+$/, '');
     return {
       table: DiningTableResponseDto.fromDomain(table),
-      token,
-      qrUrl: `${appUrl}/t/${token}`,
+      qrToken: token,
+      qrUrl: this.qrUrl(token),
     };
   }
 
@@ -90,13 +88,33 @@ export class DiningTablesController {
     Scope.resource('restaurant-floor', 'floorId', 'body'),
   )
   @Post()
-  @ApiOperation({ summary: 'Crear una mesa en un piso' })
-  @ApiCreatedResponse({ type: DiningTableResponseDto })
+  @ApiOperation({
+    summary: 'Crear una mesa en un piso',
+    description:
+      'Nace con su QR (salvo generateQr=false): qrToken y qrUrl solo vienen en esta respuesta. El código es único en la sede',
+  })
+  @ApiCreatedResponse({ type: CreatedDiningTableResponseDto })
   async create(
     @Body() dto: CreateDiningTableDto,
-  ): Promise<DiningTableResponseDto> {
-    const table = await this.diningTablesService.create(dto);
-    return DiningTableResponseDto.fromDomain(table);
+  ): Promise<CreatedDiningTableResponseDto> {
+    const { generateQr, ...input } = dto;
+    const { table, qrToken } = await this.diningTablesService.createWithQr(
+      input,
+      generateQr !== false,
+    );
+    return Object.assign(
+      new CreatedDiningTableResponseDto(),
+      DiningTableResponseDto.fromDomain(table),
+      { qrToken, qrUrl: qrToken && this.qrUrl(qrToken) },
+    );
+  }
+
+  /** Public link the printed QR opens: <PUBLIC_APP_URL>/t/<qrToken>. */
+  private qrUrl(qrToken: string): string {
+    const appUrl = this.configService
+      .get<string>('PUBLIC_APP_URL', 'http://localhost:5173')
+      .replace(/\/+$/, '');
+    return `${appUrl}/t/${qrToken}`;
   }
 
   @Authorize(

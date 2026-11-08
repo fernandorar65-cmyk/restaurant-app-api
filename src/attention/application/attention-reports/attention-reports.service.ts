@@ -47,4 +47,10 @@ export class AttentionReportsService {
   stageDurations(filter: ItemReportFilter): Promise<StageDuration[]> {
     return this.itemRepository.stageDurations(filter);
   }
+
+  /** Attentions open right now (OPEN / BILL_REQUESTED). */
+  async activeCount(restaurantId: string): Promise<number> {
+    return (await this.attentionRepository.findActiveByRestaurant(restaurantId))
+      .length;
+  }
 }

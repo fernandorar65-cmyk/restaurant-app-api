@@ -12,6 +12,9 @@ export class ProductMapper {
       imageUrl: orm.imageUrl,
       price: orm.price,
       preparationMinutes: orm.preparationMinutes,
+      tags: orm.tags ?? [],
+      portion: orm.portion,
+      presentation: orm.presentation,
       isAvailable: orm.isAvailable,
       isTakeawayAllowed: orm.isTakeawayAllowed,
       isDeliveryAllowed: orm.isDeliveryAllowed,
@@ -34,6 +37,9 @@ export class ProductMapper {
     orm.imageUrl = domain.imageUrl;
     orm.price = domain.price;
     orm.preparationMinutes = domain.preparationMinutes;
+    orm.tags = domain.tags;
+    orm.portion = domain.portion;
+    orm.presentation = domain.presentation;
     orm.isAvailable = domain.isAvailable;
     orm.isTakeawayAllowed = domain.isTakeawayAllowed;
     orm.isDeliveryAllowed = domain.isDeliveryAllowed;

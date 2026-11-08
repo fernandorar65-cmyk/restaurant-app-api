@@ -137,7 +137,7 @@ export class CustomerAttentionsController {
   ): Promise<AttentionBillResponseDto> {
     const identity = await this.identityResolver.resolve(request, guestToken);
     const bill = await this.customerAttentionsService.getBill(id, identity);
-    return AttentionBillResponseDto.fromBill(bill);
+    return AttentionBillResponseDto.fromAccount(bill);
   }
 
   @Post(':id/request-bill')

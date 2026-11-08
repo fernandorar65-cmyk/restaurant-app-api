@@ -113,9 +113,9 @@ describe('buildTimeline', () => {
       orderId: 'o1',
       orderItemId: 'i1',
       productName: 'Lomo saltado',
-      fromStatus: OrderStatus.SUBMITTED,
-      toStatus: OrderStatus.IN_PREPARATION,
-      toStatusId: 'status-IN_PREPARATION',
+      previousStatus: OrderStatus.SUBMITTED,
+      newStatus: OrderStatus.IN_PREPARATION,
+      newStatusId: 'status-IN_PREPARATION',
       userId: 'cook-1',
     });
     expect(timeline[1].userId).toBe('waiter-1');

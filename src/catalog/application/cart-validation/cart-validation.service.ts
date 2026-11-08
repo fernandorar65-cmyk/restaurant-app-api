@@ -5,7 +5,10 @@ import { RestaurantReferenceNotFoundError } from '../../domain/exceptions/catalo
 import type { ProductOrderIssue } from '../../domain/entities/product.entity.js';
 import type { ServiceMode } from '../../domain/service-mode.js';
 import { TENANT_LOOKUP } from '../../../common/application/ports/tenant-lookup.port.js';
-import type { TenantLookup } from '../../../common/application/ports/tenant-lookup.port.js';
+import type {
+  TenantLookup,
+  TenantRestaurant,
+} from '../../../common/application/ports/tenant-lookup.port.js';
 import { SERVICE_TYPE_LOOKUP } from '../ports/service-type-lookup.port.js';
 import type { ServiceTypeLookupPort } from '../ports/service-type-lookup.port.js';
 import { ProductsService } from '../products/products.service.js';
@@ -18,7 +21,7 @@ export interface CartValidationItemInput {
 }
 
 export interface CartValidationInput {
-  serviceType: ServiceMode;
+  fulfillmentMode: ServiceMode;
   items: CartValidationItemInput[];
 }
 
@@ -31,7 +34,8 @@ export type CartValidationIssueCode =
 export interface CartValidationIssue {
   productId: string;
   code: CartValidationIssueCode;
-  currentPrice?: number;
+  /** Current server price, for PRICE_CHANGED. */
+  price?: number;
 }
 
 export interface CartValidationLine {
@@ -49,16 +53,18 @@ export interface CartValidationResult {
   valid: boolean;
   issues: CartValidationIssue[];
   serviceIssues: CartServiceIssue[];
-  lines: CartValidationLine[];
+  items: CartValidationLine[];
   subtotal: number;
-  minimumAmount: number;
+  minimumOrderAmount: number;
   deliveryFee: number;
   total: number;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export class RestaurantNotAcceptingOrdersError extends BusinessRuleDomainError {
-  constructor(slug: string) {
-    super(`El restaurante "${slug}" no está recibiendo pedidos`);
+  constructor(restaurant: string) {
+    super(`El restaurante "${restaurant}" no está recibiendo pedidos`);
   }
 }
 
@@ -78,18 +84,27 @@ export class CartValidationService {
     private readonly productsService: ProductsService,
   ) {}
 
-  async validateBySlug(
-    slug: string,
+  /** `restaurant` is the restaurant's id or its slug. */
+  async validate(
+    restaurant: string,
     input: CartValidationInput,
   ): Promise<CartValidationResult> {
-    const restaurant = await this.restaurantLookup.findRestaurantBySlug(slug);
-    if (!restaurant) {
-      throw new RestaurantReferenceNotFoundError(slug);
+    const found = await (UUID.test(restaurant)
+      ? this.restaurantLookup.findRestaurant(restaurant)
+      : this.restaurantLookup.findRestaurantBySlug(restaurant));
+    if (!found) {
+      throw new RestaurantReferenceNotFoundError(restaurant);
     }
-    if (!restaurant.isActive) {
-      throw new RestaurantNotAcceptingOrdersError(slug);
+    if (!found.isActive) {
+      throw new RestaurantNotAcceptingOrdersError(restaurant);
     }
+    return this.check(found, input);
+  }
 
+  private async check(
+    restaurant: TenantRestaurant,
+    input: CartValidationInput,
+  ): Promise<CartValidationResult> {
     const products = await this.productsService.findByIds(
       input.items.map((item) => item.productId),
     );
@@ -111,7 +126,7 @@ export class CartValidationService {
         });
         continue;
       }
-      const orderIssue = product.orderIssue(input.serviceType);
+      const orderIssue = product.orderIssue(input.fulfillmentMode);
       if (orderIssue) {
         issues.push({ productId: item.productId, code: orderIssue });
         continue;
@@ -120,7 +135,7 @@ export class CartValidationService {
         issues.push({
           productId: item.productId,
           code: 'PRICE_CHANGED',
-          currentPrice: product.price,
+          price: product.price,
         });
       }
       lines.push({
@@ -137,26 +152,26 @@ export class CartValidationService {
     ).amount;
     const serviceType = await this.serviceTypeLookup.findActive(
       restaurant.id,
-      input.serviceType,
+      input.fulfillmentMode,
     );
     const serviceIssues: CartServiceIssue[] = [];
     if (!serviceType) {
       serviceIssues.push('MODE_DISABLED');
     }
-    const minimumAmount = serviceType?.minimumOrderAmount ?? 0;
-    if (subtotal < minimumAmount) {
+    const minimumOrderAmount = serviceType?.minimumOrderAmount ?? 0;
+    if (subtotal < minimumOrderAmount) {
       serviceIssues.push('BELOW_MINIMUM');
     }
     // Dine-in has no pickup/delivery record, so no fee applies.
     const deliveryFee =
-      input.serviceType === 'DINE_IN' ? 0 : (serviceType?.deliveryFee ?? 0);
+      input.fulfillmentMode === 'DINE_IN' ? 0 : (serviceType?.deliveryFee ?? 0);
     return {
       valid: issues.length === 0 && serviceIssues.length === 0,
       issues,
       serviceIssues,
-      lines,
+      items: lines,
       subtotal,
-      minimumAmount,
+      minimumOrderAmount,
       deliveryFee,
       total: Money.of(subtotal).plus(Money.of(deliveryFee)).amount,
     };

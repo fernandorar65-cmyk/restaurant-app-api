@@ -8,14 +8,13 @@ import {
 import { AuthService } from '../../../application/auth/auth.service.js';
 import { PasswordsService } from '../../../application/auth/passwords.service.js';
 import { OwnerRegistrationService } from '../../../application/owner-registration/owner-registration.service.js';
+import { StaffProfileService } from '../../../application/staff-profile/staff-profile.service.js';
+import { StaffLoginResponseDto } from '../dto/auth/staff-profile-response.dto.js';
 import {
   OwnerRegistrationResponseDto,
   RegisterOwnerDto,
 } from '../dto/auth/register-owner.dto.js';
-import {
-  AuthResponseDto,
-  AuthTokensResponseDto,
-} from '../dto/auth/auth-response.dto.js';
+import { AuthTokensResponseDto } from '../dto/auth/auth-response.dto.js';
 import { ForgotPasswordDto } from '../dto/auth/forgot-password.dto.js';
 import { LoginDto } from '../dto/auth/login.dto.js';
 import { RefreshDto } from '../dto/auth/refresh.dto.js';
@@ -30,6 +29,7 @@ export class StaffAuthController {
     private readonly authService: AuthService,
     private readonly passwords: PasswordsService,
     private readonly ownerRegistration: OwnerRegistrationService,
+    private readonly profiles: StaffProfileService,
   ) {}
 
   @Public()
@@ -51,11 +51,19 @@ export class StaffAuthController {
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Login del dueño y del personal' })
-  @ApiOkResponse({ type: AuthResponseDto })
-  async login(@Body() dto: LoginDto): Promise<AuthResponseDto> {
+  @ApiOperation({
+    summary: 'Login del dueño y del personal',
+    description:
+      'Además de la sesión trae el acceso por organización (rol, sedes y permisos) y los empleados vinculados, igual que GET /api/v1/owner/me/profile. Cuenta inactiva o bloqueada → 403 ACCOUNT_DISABLED',
+  })
+  @ApiOkResponse({ type: StaffLoginResponseDto })
+  async login(@Body() dto: LoginDto): Promise<StaffLoginResponseDto> {
     const { user, tokens } = await this.authService.login(dto);
-    return AuthResponseDto.fromDomain(user, tokens);
+    return StaffLoginResponseDto.from(
+      user,
+      tokens,
+      await this.profiles.getProfile(user.id),
+    );
   }
 
   @Public()

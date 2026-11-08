@@ -42,6 +42,9 @@ export interface StorefrontProduct {
   /** Price shown in this menu, when it differs from the order price. */
   displayPrice: number | null;
   preparationMinutes: number | null;
+  tags: string[];
+  portion: string | null;
+  presentation: string | null;
   /** false = sold out today; still listed so the menu can show it. */
   isAvailable: boolean;
   isTakeawayAllowed: boolean;
@@ -157,6 +160,9 @@ export class StorefrontService {
             price: product.price,
             displayPrice: entry.displayPrice,
             preparationMinutes: product.preparationMinutes,
+            tags: product.tags,
+            portion: product.portion,
+            presentation: product.presentation,
             isAvailable: product.isAvailable,
             isTakeawayAllowed: product.isTakeawayAllowed,
             isDeliveryAllowed: product.isDeliveryAllowed,

@@ -8,11 +8,13 @@ import {
   Patch,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import {
   ApiCreatedResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 import { MenuSectionsService } from '../../../application/menu-sections/menu-sections.service.js';
@@ -96,7 +98,13 @@ export class MenuSectionsController {
   @Delete(':sectionId')
   @ApiOperation({
     summary: 'Desactivar una sección (baja lógica)',
-    description: 'Los productos siguen en el menú',
+    description:
+      'Con productos exige moveProductsTo (otra sección activa del mismo menú): pasan a esa sección en la misma transacción. Sin él → 422 SECTION_HAS_PRODUCTS',
+  })
+  @ApiQuery({
+    name: 'moveProductsTo',
+    required: false,
+    description: 'Sección que recibe los productos',
   })
   @ApiOkResponse({
     type: IdResponseDto,
@@ -105,8 +113,10 @@ export class MenuSectionsController {
   async deactivate(
     @Param('menuId', ParseUUIDPipe) menuId: string,
     @Param('sectionId', ParseUUIDPipe) sectionId: string,
+    @Query('moveProductsTo', new ParseUUIDPipe({ optional: true }))
+    moveProductsTo?: string,
   ): Promise<{ id: string }> {
-    await this.sectionsService.deactivate(menuId, sectionId);
+    await this.sectionsService.deactivate(menuId, sectionId, moveProductsTo);
     return { id: sectionId };
   }
 }

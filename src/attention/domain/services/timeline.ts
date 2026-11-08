@@ -19,10 +19,10 @@ export interface TimelineEvent {
   orderItemId: string | null;
   productName: string | null;
   /** Canonical statuses, for item changes. */
-  fromStatus: string | null;
-  toStatus: string | null;
+  previousStatus: string | null;
+  newStatus: string | null;
   /** Restaurant status the item moved to (name and color in /order-statuses). */
-  toStatusId: string | null;
+  newStatusId: string | null;
   userId: string | null;
   reason: string | null;
 }
@@ -60,9 +60,9 @@ export function buildTimeline(params: {
     orderId: null,
     orderItemId: null,
     productName: null,
-    fromStatus: null,
-    toStatus: null,
-    toStatusId: null,
+    previousStatus: null,
+    newStatus: null,
+    newStatusId: null,
     userId: null,
     reason: null,
     ...extra,
@@ -92,9 +92,9 @@ export function buildTimeline(params: {
         orderId: item?.orderId ?? null,
         orderItemId: entry.orderItemId,
         productName: item?.productNameSnapshot ?? null,
-        fromStatus: entry.previousStatus?.canonicalState ?? null,
-        toStatus: entry.newStatus.canonicalState,
-        toStatusId: entry.newStatus.id,
+        previousStatus: entry.previousStatus?.canonicalState ?? null,
+        newStatus: entry.newStatus.canonicalState,
+        newStatusId: entry.newStatus.id,
         userId: entry.changedByUserId,
         reason: entry.reason,
       }),

@@ -20,16 +20,16 @@ export interface ProductSales {
   productId: string;
   productName: string;
   quantity: number;
-  revenue: number;
+  subtotal: number;
 }
 
 /** Average time items spent between two canonical states. */
 export interface StageDuration {
-  from: OrderStatus;
-  to: OrderStatus;
+  startStatus: OrderStatus;
+  endStatus: OrderStatus;
   averageMinutes: number;
   /** Items that went through both states. */
-  items: number;
+  itemCount: number;
 }
 
 /** Read side of order items (kitchen board, bills); items change through their Order. */
@@ -37,6 +37,8 @@ export interface OrderItemRepository {
   findById(id: string, tx?: TransactionContext): Promise<OrderItem | null>;
   findByOrder(orderId: string, tx?: TransactionContext): Promise<OrderItem[]>;
   findByAttention(attentionId: string): Promise<OrderItem[]>;
+  /** Items of several attentions, by attention id, oldest first. */
+  findByAttentions(attentionIds: string[]): Promise<Map<string, OrderItem[]>>;
   /**
    * Kitchen / floor board: items of a restaurant, optionally by status. By
    * default only items of active attentions (OPEN / BILL_REQUESTED).

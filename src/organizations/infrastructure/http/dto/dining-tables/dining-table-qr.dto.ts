@@ -23,11 +23,29 @@ export class GeneratedQrResponseDto {
     description:
       'Token del QR. Solo se devuelve aquí: en la base queda únicamente su SHA-256',
   })
-  token: string;
+  qrToken: string;
 
   @ApiProperty({
-    example: 'https://app.acmr.pe/t/<token>',
+    example: 'https://app.acmr.pe/t/<qrToken>',
     description: 'URL a codificar en la imagen del QR',
   })
   qrUrl: string;
+}
+
+export class CreatedDiningTableResponseDto extends DiningTableResponseDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'Token del QR recién generado (null con generateQr=false). Solo viene aquí',
+  })
+  qrToken: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'https://app.acmr.pe/t/<qrToken>',
+    description: 'URL a codificar en la imagen del QR',
+  })
+  qrUrl: string | null;
 }

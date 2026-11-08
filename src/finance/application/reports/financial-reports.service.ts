@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { TENANT_LOOKUP } from '../../../common/application/ports/tenant-lookup.port.js';
 import type { TenantLookup } from '../../../common/application/ports/tenant-lookup.port.js';
+import { BusinessDate } from '../../../common/domain/value-objects/business-date.js';
 import { BusinessDateRange } from '../../../common/domain/value-objects/business-date-range.js';
 import { RestaurantReferenceNotFoundError } from '../../domain/exceptions/finance.errors.js';
 import { EXPENSE_REPOSITORY } from '../../domain/repositories/expense.repository.js';
@@ -34,6 +35,18 @@ export interface DailyFinancialsReport {
   to: string;
   days: DailyFinancials[];
   totals: PeriodTotals;
+}
+
+/** A restaurant card: who it is and how its day goes. */
+export interface RestaurantOverview {
+  restaurantId: string;
+  name: string;
+  slug: string;
+  isActive: boolean;
+  /** Today in the restaurant's time zone. */
+  businessDate: string;
+  activeAttentions: number;
+  today: DailyFinancials;
 }
 
 export interface RestaurantMetrics {
@@ -91,6 +104,45 @@ export class FinancialReportsService {
       topProducts,
       stageTimes,
     };
+  }
+
+  /**
+   * Today's figures of each restaurant of the organization the user may
+   * work at (`reachable`: 'all' or their ids), by name.
+   */
+  async restaurantsOverview(
+    organizationId: string,
+    reachable: 'all' | string[],
+  ): Promise<RestaurantOverview[]> {
+    const restaurants = (
+      await this.restaurants.findRestaurantsOf(organizationId)
+    ).filter(
+      (restaurant) => reachable === 'all' || reachable.includes(restaurant.id),
+    );
+    return Promise.all(
+      restaurants.map(async (restaurant) => {
+        const today = BusinessDate.today(restaurant.timeZone).value;
+        const period: ReportPeriod = {
+          restaurantId: restaurant.id,
+          from: today,
+          to: today,
+          timeZone: restaurant.timeZone,
+        };
+        const [[day], activeAttentions] = await Promise.all([
+          this.series(period, BusinessDateRange.create(today, today, 1)),
+          this.attentionStats.activeCount(restaurant.id),
+        ]);
+        return {
+          restaurantId: restaurant.id,
+          name: restaurant.name,
+          slug: restaurant.slug,
+          isActive: restaurant.isActive,
+          businessDate: today,
+          activeAttentions,
+          today: day,
+        };
+      }),
+    );
   }
 
   private async series(

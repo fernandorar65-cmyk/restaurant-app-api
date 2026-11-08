@@ -80,7 +80,9 @@ describe('Storefront: restaurants and current menu for diners', () => {
     expect(listed.slug).toBe(slug);
     expect(listed.organizationId).toBeUndefined();
     expect(
-      listed.services.map((service: { mode: string }) => service.mode),
+      listed.services.map(
+        (service: { fulfillmentMode: string }) => service.fulfillmentMode,
+      ),
     ).toEqual(['DINE_IN']);
   });
 

@@ -20,6 +20,13 @@ export interface PaymentFilter {
   attentionId?: string;
   restaurantId?: string;
   status?: PaymentStatusCode;
+  /**
+   * Business dates, inclusive, in `timeZone`: a confirmed payment counts on
+   * the day it was paid, any other on the day it was registered.
+   */
+  from?: string;
+  to?: string;
+  timeZone?: string;
 }
 
 export interface PaymentRepository {

@@ -6,6 +6,7 @@ import type { EntityManager } from 'typeorm';
 import type { TransactionContext } from '../../../../../common/domain/transaction-context.js';
 import { TypeOrmTransactionContext } from '../../../../../common/infrastructure/persistence/typeorm-transaction-runner.js';
 import { withoutUndefined } from '../../../../../common/infrastructure/persistence/typeorm-base.repository.js';
+import { MembershipStatus } from '../../../../domain/enums/membership-status.enum.js';
 import { OrganizationMembership } from '../../../../domain/entities/organization-membership.entity.js';
 import { OrganizationMembershipRepository } from '../../../../domain/repositories/organization-membership.repository.js';
 import { MembershipRestaurantOrmEntity } from '../entities/membership-restaurant.orm-entity.js';
@@ -120,5 +121,20 @@ export class TypeOrmOrganizationMembershipRepository
           .map((entry) => entry.restaurantId),
       ),
     );
+  }
+
+  async countByRoles(roleIds: string[]): Promise<Map<string, number>> {
+    if (roleIds.length === 0) {
+      return new Map();
+    }
+    const rows = await this.repository
+      .createQueryBuilder('membership')
+      .select('membership.role_id', 'roleId')
+      .addSelect('COUNT(*)', 'count')
+      .where('membership.role_id IN (:...roleIds)', { roleIds })
+      .andWhere('membership.status = :active', { active: MembershipStatus.ACTIVE })
+      .groupBy('membership.role_id')
+      .getRawMany<{ roleId: string; count: string }>();
+    return new Map(rows.map((row) => [row.roleId, Number(row.count)]));
   }
 }

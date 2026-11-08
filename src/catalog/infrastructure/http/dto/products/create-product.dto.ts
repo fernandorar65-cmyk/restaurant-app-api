@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -12,7 +13,28 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
+
+export class ProductMenuPlacementDto {
+  @ApiProperty({ description: 'Menú de la misma sede' })
+  @IsUUID()
+  menuId: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Sección activa de ese menú; sin ella, el producto queda sin sección',
+  })
+  @IsOptional()
+  @IsUUID()
+  menuSectionId?: string | null;
+
+  @ApiPropertyOptional({ default: 0, description: 'Orden dentro de su sección (menor primero)' })
+  @IsOptional()
+  @IsInt()
+  sortOrder?: number;
+}
 
 export class CreateProductDto {
   @ApiProperty({ example: '424590bf-8d98-41c3-8ab9-e50440292401' })
@@ -81,4 +103,41 @@ export class CreateProductDto {
   @IsOptional()
   @IsBoolean()
   isDeliveryAllowed?: boolean;
+
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['picante', 'bandera'],
+    description: 'Etiquetas libres para buscar y filtrar (hasta 20; se ignoran repetidas)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  tags?: string[];
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: '300 g' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  portion?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'En plato hondo, con arroz aparte',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  presentation?: string | null;
+
+  @ApiPropertyOptional({
+    type: ProductMenuPlacementDto,
+    description: 'Lo agrega a un menú en la misma transacción (crear y publicar en una llamada)',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ProductMenuPlacementDto)
+  menu?: ProductMenuPlacementDto;
 }

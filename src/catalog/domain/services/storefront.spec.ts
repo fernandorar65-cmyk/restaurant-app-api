@@ -93,6 +93,16 @@ describe('searchMenu', () => {
     ]);
   });
 
+  it('finds products by their tags, after name matches', () => {
+    const tagged = [
+      ...items,
+      { name: 'Ceviche', description: null, tags: ['Picante', 'marino'] },
+    ];
+    expect(searchMenu(tagged, 'picante', 6).map((item) => item.name)).toEqual([
+      'Ceviche',
+    ]);
+  });
+
   it('honours the limit and ignores blank text', () => {
     expect(searchMenu(items, 'a', 2)).toHaveLength(2);
     expect(searchMenu(items, '   ', 6)).toEqual([]);

@@ -30,8 +30,12 @@ import {
 } from '../../../../common/infrastructure/http/pagination.js';
 import {
   Authorize,
+  CurrentActor,
   Scope,
 } from '../../../../common/infrastructure/http/access/authorize.decorator.js';
+import type { Actor } from '../../../../common/domain/access.js';
+import { CurrentUser } from '../../../../common/infrastructure/http/current-user.decorator.js';
+import type { RequestUser } from '../../../../common/infrastructure/http/current-user.decorator.js';
 import { IdResponseDto } from '../../../../common/infrastructure/http/id-response.dto.js';
 
 @ApiTags('organizations/restaurants')
@@ -41,27 +45,40 @@ export class RestaurantsController {
 
   @Authorize('restaurants.manage', Scope.organization('body'))
   @Post()
-  @ApiOperation({ summary: 'Crear un restaurante (sede)' })
+  @ApiOperation({
+    summary: 'Crear un restaurante (sede)',
+    description:
+      'En una sola transacción: la sede (slug y código generados si no vienen), sus pisos iniciales (floorsCount), sus estados y tipos de servicio por defecto, y el acceso a ella para quien la crea si su membresía está limitada a algunas sedes',
+  })
   @ApiCreatedResponse({ type: RestaurantResponseDto })
   async create(
     @Body() dto: CreateRestaurantDto,
+    @CurrentUser() current: RequestUser,
   ): Promise<RestaurantResponseDto> {
-    const restaurant = await this.restaurantsService.create(dto);
+    const restaurant = await this.restaurantsService.create(
+      Object.assign({}, dto, { createdByUserId: current.id }),
+    );
     return RestaurantResponseDto.fromDomain(restaurant);
   }
 
   @Authorize(null, Scope.organization('query'))
   @Get()
-  @ApiOperation({ summary: 'Listar restaurantes' })
-  @ApiQuery({ name: 'organizationId', required: false })
+  @ApiOperation({
+    summary:
+      'Listar las sedes de la organización a las que el usuario tiene acceso',
+    description:
+      'Con una membresía limitada a algunas sedes, solo esas. Sus cifras del día están en GET /reports/restaurants-overview',
+  })
+  @ApiQuery({ name: 'organizationId', required: true })
   @ApiPaginatedResponse(RestaurantResponseDto)
   async findAll(
     @Pagination() page: PageRequest,
-    @Query('organizationId', new ParseUUIDPipe({ optional: true }))
-    organizationId?: string,
+    @Query('organizationId', ParseUUIDPipe) organizationId: string,
+    @CurrentActor() actor: Actor,
   ): Promise<PageResponse<RestaurantResponseDto>> {
+    const reachable = actor.restaurantsIn(organizationId);
     const restaurants = await this.restaurantsService.findPage(
-      { organizationId },
+      { organizationId, ids: reachable === 'all' ? undefined : reachable },
       page,
     );
     return toPageResponse(restaurants, (restaurant) =>

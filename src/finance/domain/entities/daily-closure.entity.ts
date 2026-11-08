@@ -1,5 +1,7 @@
 import { PaymentMethod } from '../../../common/domain/payment-method.enum.js';
 import { Money } from '../../../common/domain/value-objects/money.js';
+import { ValidationDomainError } from '../../../common/domain/domain-error.js';
+import { requireText } from '../../../common/domain/value-objects/required-text.js';
 
 export interface PaymentMethodTotal {
   method: PaymentMethod;
@@ -37,6 +39,11 @@ export interface DailyClosureProps {
   closedByUserId: string;
   closedAt: Date;
   paymentTotals: PaymentMethodTotal[];
+  /** Set once a later closure of the same date replaced this one. */
+  supersededAt: Date | null;
+  supersededByClosureId: string | null;
+  /** Why this closure replaced the previous one of its date (null for the first). */
+  replacementReason: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -78,6 +85,7 @@ export class DailyClosure {
     actualCash?: number | null;
     notes?: string | null;
     closedByUserId: string;
+    replacementReason?: string | null;
   }): DailyClosure {
     const { netSales, expectedCash } = DailyClosure.compute(params.figures);
     const actualCash = params.actualCash ?? null;
@@ -103,9 +111,45 @@ export class DailyClosure {
       closedByUserId: params.closedByUserId,
       closedAt: now,
       paymentTotals: params.figures.paymentTotals,
+      supersededAt: null,
+      supersededByClosureId: null,
+      replacementReason: params.replacementReason ?? null,
       createdAt: now,
       updatedAt: now,
     });
+  }
+
+  /**
+   * Closes the date again with fresh figures (e.g. a late payment or a
+   * corrected cash count). The current closure is kept as superseded, never
+   * deleted, and the reason is mandatory.
+   */
+  static replace(
+    current: DailyClosure,
+    params: {
+      id: string;
+      figures: DailyFigures;
+      actualCash?: number | null;
+      notes?: string | null;
+      closedByUserId: string;
+      reason: string;
+    },
+  ): DailyClosure {
+    if (current.supersededAt) {
+      throw new ValidationDomainError('Ese cierre ya fue reemplazado');
+    }
+    const replacement = DailyClosure.close({
+      ...params,
+      restaurantId: current.restaurantId,
+      businessDate: current.businessDate,
+      replacementReason: requireText(params.reason, 'El motivo del reemplazo', {
+        max: 500,
+      }),
+    });
+    current.props.supersededAt = new Date();
+    current.props.supersededByClosureId = replacement.id;
+    current.props.updatedAt = new Date();
+    return replacement;
   }
 
   static fromPersistence(props: DailyClosureProps): DailyClosure {
@@ -159,6 +203,15 @@ export class DailyClosure {
   }
   get closedAt(): Date {
     return this.props.closedAt;
+  }
+  get supersededAt(): Date | null {
+    return this.props.supersededAt;
+  }
+  get supersededByClosureId(): string | null {
+    return this.props.supersededByClosureId;
+  }
+  get replacementReason(): string | null {
+    return this.props.replacementReason;
   }
   get paymentTotals(): PaymentMethodTotal[] {
     return [...this.props.paymentTotals];

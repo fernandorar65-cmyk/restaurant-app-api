@@ -28,6 +28,7 @@ import { ExpenseCategoriesService } from '../../../application/expense-categorie
 import {
   CreateExpenseCategoryDto,
   DeactivatedExpenseCategoryDto,
+  ExpenseCategoryWithCountDto,
   ExpenseCategoryResponseDto,
   UpdateExpenseCategoryDto,
 } from '../dto/finance.dto.js';
@@ -55,20 +56,23 @@ export class ExpenseCategoriesController {
 
   @Authorize('finance.read', Scope.organization('query'))
   @Get()
-  @ApiOperation({ summary: 'Listar categorías de gasto' })
+  @ApiOperation({
+    summary: 'Listar categorías de gasto',
+    description: 'Cada una con expenseCount: sus gastos vigentes (no anulados)',
+  })
   @ApiQuery({ name: 'organizationId', required: false })
-  @ApiPaginatedResponse(ExpenseCategoryResponseDto)
+  @ApiPaginatedResponse(ExpenseCategoryWithCountDto)
   async findAll(
     @Pagination() page: PageRequest,
     @Query('organizationId', new ParseUUIDPipe({ optional: true }))
     organizationId?: string,
-  ): Promise<PageResponse<ExpenseCategoryResponseDto>> {
+  ): Promise<PageResponse<ExpenseCategoryWithCountDto>> {
     const categories = await this.categoriesService.findPage(
       { organizationId },
       page,
     );
-    return toPageResponse(categories, (category) =>
-      ExpenseCategoryResponseDto.fromDomain(category),
+    return toPageResponse(categories, ({ category, expenseCount }) =>
+      ExpenseCategoryWithCountDto.fromCategory(category, expenseCount),
     );
   }
 

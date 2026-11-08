@@ -1,6 +1,7 @@
 import {
   ConflictDomainError,
   NotFoundDomainError,
+  ValidationDomainError,
 } from '../../../common/domain/domain-error.js';
 
 export class EmployeeNotFoundError extends NotFoundDomainError {
@@ -24,5 +25,17 @@ export class UserAlreadyEmployeeError extends ConflictDomainError {
 export class UserReferenceNotFoundError extends NotFoundDomainError {
   constructor(id: string) {
     super(`No existe el usuario con id "${id}"`);
+  }
+}
+
+export class EmployeeLinkedToAnotherUserError extends ConflictDomainError {
+  constructor() {
+    super('Ese empleado ya está vinculado a otro usuario');
+  }
+}
+
+export class EmployeeFromAnotherOrganizationError extends ValidationDomainError {
+  constructor() {
+    super('El empleado es de otra organización');
   }
 }

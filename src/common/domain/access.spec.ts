@@ -102,3 +102,30 @@ describe('Actor', () => {
     );
   });
 });
+
+describe('Actor.restaurantsIn', () => {
+  const grant = (allRestaurants: boolean, restaurantIds: string[]) => ({
+    organizationId: 'org-1',
+    allRestaurants,
+    restaurantIds,
+    permissions: new Set<string>(),
+  });
+
+  it('lists the restaurants the membership reaches', () => {
+    expect(
+      new Actor('u1', false, [grant(false, ['r1', 'r2'])]).restaurantsIn(
+        'org-1',
+      ),
+    ).toEqual(['r1', 'r2']);
+    expect(
+      new Actor('u1', false, [grant(true, [])]).restaurantsIn('org-1'),
+    ).toBe('all');
+  });
+
+  it('gives nothing outside the organization and everything to platform admins', () => {
+    expect(
+      new Actor('u1', false, [grant(true, [])]).restaurantsIn('org-2'),
+    ).toEqual([]);
+    expect(new Actor('acmr', true, []).restaurantsIn('org-2')).toBe('all');
+  });
+});

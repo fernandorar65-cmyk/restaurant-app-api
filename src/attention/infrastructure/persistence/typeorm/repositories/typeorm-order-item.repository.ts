@@ -60,6 +60,30 @@ export class TypeOrmOrderItemRepository implements OrderItemRepository {
     return rows.map((row) => OrderItemMapper.toDomain(row));
   }
 
+  async findByAttentions(
+    attentionIds: string[],
+  ): Promise<Map<string, OrderItem[]>> {
+    const byAttention = new Map<string, OrderItem[]>(
+      attentionIds.map((id) => [id, []]),
+    );
+    if (attentionIds.length === 0) {
+      return byAttention;
+    }
+    const rows = await this.repository
+      .createQueryBuilder('item')
+      .innerJoinAndSelect('item.status', 'status')
+      .innerJoinAndSelect('item.order', 'ord')
+      .where('ord.attention_id IN (:...attentionIds)', { attentionIds })
+      .orderBy('item.created_at', 'ASC')
+      .getMany();
+    for (const row of rows) {
+      byAttention
+        .get(row.order!.attentionId)
+        ?.push(OrderItemMapper.toDomain(row));
+    }
+    return byAttention;
+  }
+
   async findForBoard(
     filter: {
       restaurantId: string;
@@ -107,13 +131,13 @@ export class TypeOrmOrderItemRepository implements OrderItemRepository {
         product_id: string;
         product_name: string;
         quantity: string;
-        revenue: string;
+        subtotal: string;
       }[]
     >(
       `SELECT item.product_id,
               (array_agg(item.product_name_snapshot ORDER BY item.created_at DESC))[1] AS product_name,
               SUM(item.quantity) AS quantity,
-              SUM(item.subtotal) AS revenue
+              SUM(item.subtotal) AS subtotal
          FROM order_items item
          JOIN orders o ON o.id = item.order_id
          JOIN attentions a ON a.id = o.attention_id
@@ -139,7 +163,7 @@ export class TypeOrmOrderItemRepository implements OrderItemRepository {
       productId: row.product_id,
       productName: row.product_name,
       quantity: Number(row.quantity),
-      revenue: Money.parse(row.revenue).amount,
+      subtotal: Money.parse(row.subtotal).amount,
     }));
   }
 
@@ -175,11 +199,11 @@ export class TypeOrmOrderItemRepository implements OrderItemRepository {
        SELECT ${stageColumns.join(', ')} FROM reached`,
       [filter.restaurantId, filter.timeZone, filter.from, filter.to],
     );
-    return stages.map(([from, to], index) => ({
-      from,
-      to,
+    return stages.map(([startStatus, endStatus], index) => ({
+      startStatus,
+      endStatus,
       averageMinutes: Math.round(Number(row?.[`avg_${index}`] ?? 0) * 10) / 10,
-      items: Number(row?.[`items_${index}`] ?? 0),
+      itemCount: Number(row?.[`items_${index}`] ?? 0),
     }));
   }
 }

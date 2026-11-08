@@ -22,7 +22,7 @@ describe('Payments: manual status follow-up', () => {
     const response = await http()
       .post('/api/v1/attentions')
       .send({
-        tableToken: qrToken,
+        qrToken,
         requestId: randomUUID(),
         items: [{ productId, quantity: 1 }],
       })
@@ -38,8 +38,8 @@ describe('Payments: manual status follow-up', () => {
       .send({
         attentionId,
         requestId: randomUUID(),
-        method: 'CARD',
-        mode: 'FULL',
+        paymentMethod: 'CARD',
+        allocationMode: 'FULL',
         provider: { code: 'pos' },
       })
       .expect(201);
@@ -93,7 +93,7 @@ describe('Payments: manual status follow-up', () => {
       .get(`/payments/balance/${attentionId}`)
       .set(as(owner.token))
       .expect(200);
-    expect(balance.body.data.outstanding).toBe(30);
+    expect(balance.body.data.balance).toBe(30);
     // A failed payment is final.
     const reopened = await changeStatus(paymentId, 'PAID').expect(409);
     expect(reopened.body.errorCode).toBe('INVALID_PAYMENT_TRANSITION');

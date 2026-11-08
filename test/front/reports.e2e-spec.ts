@@ -37,7 +37,7 @@ describe('Reports: daily financials and metrics', () => {
     const opened = await http()
       .post('/api/v1/attentions')
       .send({
-        tableToken: qrToken,
+        qrToken,
         requestId: randomUUID(),
         items: [
           { productId: lomo, quantity: 2 },
@@ -64,8 +64,8 @@ describe('Reports: daily financials and metrics', () => {
       .send({
         attentionId,
         requestId: randomUUID(),
-        method: 'CASH',
-        mode: 'FULL',
+        paymentMethod: 'CASH',
+        allocationMode: 'FULL',
       })
       .expect(201);
     await http()
@@ -111,7 +111,7 @@ describe('Reports: daily financials and metrics', () => {
       expenseAmount: 30,
       profit: 60,
       averageTicket: 90,
-      byMethod: [{ method: 'CASH', amount: 90 }],
+      byMethod: [{ paymentMethod: 'CASH', amount: 90 }],
     });
     expect(response.body.data.totals.netSales).toBe(90);
 
@@ -155,15 +155,17 @@ describe('Reports: daily financials and metrics', () => {
       productId: lomo,
       productName: 'Lomo saltado',
       quantity: 2,
-      revenue: 80,
+      subtotal: 80,
     });
     expect(topProducts).toHaveLength(2);
     expect(
-      stageTimes.map((stage: { from: string; to: string; items: number }) => [
-        stage.from,
-        stage.to,
-        stage.items,
-      ]),
+      stageTimes.map(
+        (stage: {
+          startStatus: string;
+          endStatus: string;
+          itemCount: number;
+        }) => [stage.startStatus, stage.endStatus, stage.itemCount],
+      ),
     ).toEqual([
       ['SUBMITTED', 'IN_PREPARATION', 2],
       ['IN_PREPARATION', 'READY', 2],

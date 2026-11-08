@@ -1,3 +1,4 @@
+import type { TransactionContext } from '../../../common/domain/transaction-context.js';
 import { Product } from '../entities/product.entity.js';
 import type { Page, PageRequest } from '../../../common/domain/pagination.js';
 
@@ -14,6 +15,6 @@ export interface ProductRepository {
   },
     page: PageRequest,
   ): Promise<Page<Product>>;
-  save(product: Product): Promise<Product>;
+  save(product: Product, tx?: TransactionContext): Promise<Product>;
   delete(id: string): Promise<boolean>;
 }

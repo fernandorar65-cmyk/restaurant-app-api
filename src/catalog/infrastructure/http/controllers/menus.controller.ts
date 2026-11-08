@@ -22,6 +22,7 @@ import { MenusService } from '../../../application/menus/menus.service.js';
 import { CreateMenuDto } from '../dto/menus/create-menu.dto.js';
 import {
   AddMenuProductDto,
+  MenuProductDetailResponseDto,
   MenuProductResponseDto,
   ReorderMenuProductsDto,
   UpdateMenuProductDto,
@@ -86,7 +87,11 @@ export class MenusController {
 
   @Authorize('catalog.manage', Scope.resource('menu'))
   @Patch(':id')
-  @ApiOperation({ summary: 'Actualizar un menú (incluye estado y vigencia)' })
+  @ApiOperation({
+    summary: 'Actualizar un menú (incluye estado y vigencia)',
+    description:
+      'Una sede tiene un solo menú activo: pasar uno a ACTIVE deja INACTIVE al que estaba activo, en la misma transacción',
+  })
   @ApiOkResponse({ type: MenuResponseDto })
   @ApiNotFoundResponse({ description: 'Menú no encontrado' })
   async update(
@@ -117,14 +122,18 @@ export class MenusController {
 
   @Authorize(null, Scope.resource('menu'))
   @Get(':id/products')
-  @ApiOperation({ summary: 'Productos del menú' })
-  @ApiOkResponse({ type: [MenuProductResponseDto] })
+  @ApiOperation({
+    summary: 'Productos del menú con sus datos',
+    description:
+      'Cada entrada (sección, orden, precio mostrado, visibilidad) trae su producto completo, incluidos los inactivos y agotados',
+  })
+  @ApiOkResponse({ type: [MenuProductDetailResponseDto] })
   async listProducts(
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<MenuProductResponseDto[]> {
-    const menuProducts = await this.menusService.listProducts(id);
-    return menuProducts.map((menuProduct) =>
-      MenuProductResponseDto.fromDomain(menuProduct),
+  ): Promise<MenuProductDetailResponseDto[]> {
+    const entries = await this.menusService.listProducts(id);
+    return entries.map(({ menuProduct, product }) =>
+      MenuProductDetailResponseDto.fromEntry(menuProduct, product),
     );
   }
 

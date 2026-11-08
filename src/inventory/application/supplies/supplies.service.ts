@@ -1,3 +1,4 @@
+import type { TransactionContext } from '../../../common/domain/transaction-context.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Page, PageRequest } from '../../../common/domain/pagination.js';
@@ -45,7 +46,12 @@ export class SuppliesService {
     private readonly catalogService: InventoryCatalogService,
   ) {}
 
-  async create(input: CreateSupplyInput): Promise<Supply> {
+  async create(input: CreateSupplyInput, tx?: TransactionContext): Promise<Supply> {
+    return this.supplyRepository.save(await this.prepare(input), tx);
+  }
+
+  /** Validates a new master supply and builds it; saves nothing. */
+  async prepare(input: CreateSupplyInput): Promise<Supply> {
     if (!(await this.organizationLookup.organizationExists(input.organizationId))) {
       throw new OrganizationReferenceNotFoundError(input.organizationId);
     }
@@ -53,7 +59,12 @@ export class SuppliesService {
     const unit = await this.catalogService.requireActiveUnit(input.unitCode);
     const supply = Supply.create({ ...input, id: randomUUID(), unitCode: unit.code });
     await this.assertCodeIsFree(supply);
-    return this.supplyRepository.save(supply);
+    return supply;
+  }
+
+  /** Saves a supply built by prepare (e.g. within a larger transaction). */
+  save(supply: Supply, tx?: TransactionContext): Promise<Supply> {
+    return this.supplyRepository.save(supply, tx);
   }
 
   findPage(

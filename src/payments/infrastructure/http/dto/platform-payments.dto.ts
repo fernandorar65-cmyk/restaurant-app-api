@@ -42,8 +42,8 @@ export class PaymentStatusResponseDto {
   @ApiPropertyOptional({ type: String, nullable: true })
   description: string | null;
 
-  @ApiProperty()
-  isTerminal: boolean;
+  @ApiProperty({ description: 'Estado final: el pago ya no cambia' })
+  isFinal: boolean;
 
   @ApiProperty({ description: 'Si reduce el saldo de la atención' })
   countsTowardBalance: boolean;
@@ -65,7 +65,7 @@ export class PaymentStatusResponseDto {
     dto.code = status.code;
     dto.name = status.name;
     dto.description = status.description;
-    dto.isTerminal = status.isTerminal;
+    dto.isFinal = status.isTerminal;
     dto.countsTowardBalance = status.countsTowardBalance;
     dto.reservesBalance = status.reservesBalance;
     dto.allowsRefund = status.allowsRefund;

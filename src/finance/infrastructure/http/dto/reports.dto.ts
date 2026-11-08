@@ -6,6 +6,7 @@ import type {
 import type {
   DailyFinancialsReport,
   RestaurantMetrics,
+  RestaurantOverview,
 } from '../../../application/reports/financial-reports.service.js';
 import type {
   DailyFinancials,
@@ -48,7 +49,9 @@ export class PeriodTotalsDto {
   byMethod: PaymentMethodTotalDto[];
 
   static from(totals: PeriodTotals): PeriodTotalsDto {
-    return Object.assign(new PeriodTotalsDto(), totals);
+    return Object.assign(new PeriodTotalsDto(), totals, {
+      byMethod: PaymentMethodTotalDto.fromTotals(totals.byMethod),
+    });
   }
 }
 
@@ -57,7 +60,9 @@ export class DailyFinancialsDto extends PeriodTotalsDto {
   businessDate: string;
 
   static fromDay(day: DailyFinancials): DailyFinancialsDto {
-    return Object.assign(new DailyFinancialsDto(), day);
+    return Object.assign(new DailyFinancialsDto(), day, {
+      byMethod: PaymentMethodTotalDto.fromTotals(day.byMethod),
+    });
   }
 }
 
@@ -102,7 +107,7 @@ export class ProductSalesDto {
   quantity: number;
 
   @ApiProperty()
-  revenue: number;
+  subtotal: number;
 
   static from(row: ProductSalesRow): ProductSalesDto {
     return Object.assign(new ProductSalesDto(), row);
@@ -111,16 +116,16 @@ export class ProductSalesDto {
 
 export class StageTimeDto {
   @ApiProperty({ example: 'IN_PREPARATION' })
-  from: string;
+  startStatus: string;
 
   @ApiProperty({ example: 'READY' })
-  to: string;
+  endStatus: string;
 
   @ApiProperty({ example: 12.5 })
   averageMinutes: number;
 
   @ApiProperty({ description: 'Platos que pasaron por ambos estados' })
-  items: number;
+  itemCount: number;
 
   static from(stage: StageTime): StageTimeDto {
     return Object.assign(new StageTimeDto(), stage);
@@ -166,5 +171,40 @@ export class RestaurantMetricsDto {
       StageTimeDto.from(stage),
     );
     return dto;
+  }
+}
+
+export class RestaurantOverviewDto {
+  @ApiProperty()
+  restaurantId: string;
+
+  @ApiProperty({ example: 'Sabores Miraflores' })
+  name: string;
+
+  @ApiProperty({ example: 'sabores-miraflores' })
+  slug: string;
+
+  @ApiProperty()
+  isActive: boolean;
+
+  @ApiProperty({
+    example: '2026-11-08',
+    description: 'Hoy en la zona horaria de la sede',
+  })
+  businessDate: string;
+
+  @ApiProperty({ description: 'Atenciones abiertas en este momento' })
+  activeAttentions: number;
+
+  @ApiProperty({
+    type: DailyFinancialsDto,
+    description: 'Cifras de hoy (como el cierre del día)',
+  })
+  today: DailyFinancialsDto;
+
+  static from(overview: RestaurantOverview): RestaurantOverviewDto {
+    return Object.assign(new RestaurantOverviewDto(), overview, {
+      today: DailyFinancialsDto.fromDay(overview.today),
+    });
   }
 }

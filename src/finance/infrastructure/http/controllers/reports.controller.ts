@@ -19,12 +19,15 @@ import {
 import {
   DailyFinancialsReportDto,
   RestaurantMetricsDto,
+  RestaurantOverviewDto,
 } from '../dto/reports.dto.js';
 import { ParseBusinessDatePipe } from '../../../../common/infrastructure/http/parse-business-date.pipe.js';
 import {
   Authorize,
+  CurrentActor,
   Scope,
 } from '../../../../common/infrastructure/http/access/authorize.decorator.js';
+import type { Actor } from '../../../../common/domain/access.js';
 
 const MAX_TOP_PRODUCTS = 50;
 
@@ -51,6 +54,26 @@ export class ReportsController {
     return DailyFinancialsReportDto.from(
       await this.reports.dailyFinancials(restaurantId, from, to),
     );
+  }
+
+  @Authorize('finance.read', Scope.organization('query'))
+  @Get('restaurants-overview')
+  @ApiOperation({
+    summary: 'Tarjetas de las sedes: cifras de hoy de cada una',
+    description:
+      'Solo las sedes de la organización a las que el usuario tiene acceso, por nombre. Por sede: atenciones abiertas ahora y las cifras de hoy (ventas, gastos, utilidad, ticket) en su zona horaria',
+  })
+  @ApiQuery({ name: 'organizationId', required: true })
+  @ApiOkResponse({ type: [RestaurantOverviewDto] })
+  async restaurantsOverview(
+    @Query('organizationId', ParseUUIDPipe) organizationId: string,
+    @CurrentActor() actor: Actor,
+  ): Promise<RestaurantOverviewDto[]> {
+    const overview = await this.reports.restaurantsOverview(
+      organizationId,
+      actor.restaurantsIn(organizationId),
+    );
+    return overview.map((restaurant) => RestaurantOverviewDto.from(restaurant));
   }
 
   @Authorize('finance.read', Scope.restaurant('query'))

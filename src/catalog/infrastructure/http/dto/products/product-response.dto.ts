@@ -27,6 +27,15 @@ export class ProductResponseDto {
   @ApiPropertyOptional({ type: Number, nullable: true })
   preparationMinutes: number | null;
 
+  @ApiProperty({ type: [String], example: ['picante'] })
+  tags: string[];
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: '300 g' })
+  portion: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  presentation: string | null;
+
   @ApiProperty()
   isAvailable: boolean;
 
@@ -55,6 +64,9 @@ export class ProductResponseDto {
     dto.imageUrl = product.imageUrl;
     dto.price = product.price;
     dto.preparationMinutes = product.preparationMinutes;
+    dto.tags = product.tags;
+    dto.portion = product.portion;
+    dto.presentation = product.presentation;
     dto.isAvailable = product.isAvailable;
     dto.isTakeawayAllowed = product.isTakeawayAllowed;
     dto.isDeliveryAllowed = product.isDeliveryAllowed;

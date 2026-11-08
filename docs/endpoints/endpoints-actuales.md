@@ -56,7 +56,7 @@ Una sola identidad (`users`) sirve para comensales y personal. Lo que un usuario
 | Método | Ruta | Acceso | Cómo funciona |
 |---|---|---|---|
 | POST | `/api/v1/owner/auth/register` | `público` | Alta del dueño en una sola transacción: usuario + organización + rol `OWNER` (con todos los permisos activos) + membresía con acceso a todas las sedes + primera sede opcional. Si algo falla no queda nada creado. Devuelve la sesión y los ids |
-| POST | `/api/v1/owner/auth/login` | `público` | Login con email y contraseña (dueño y personal). Usuarios `INACTIVE`/`BLOCKED` reciben 403 |
+| POST | `/api/v1/owner/auth/login` | `público` | Login con email y contraseña (dueño y personal). Además de la sesión trae `isPlatformAdmin`, `access` (rol, sedes y permisos por organización) y `employments`, igual que `/api/v1/owner/me/profile`. Usuarios `INACTIVE`/`BLOCKED` reciben 403 `ACCOUNT_DISABLED` |
 | POST | `/api/v1/owner/auth/refresh` | `público` | Rota el refresh token y emite un par nuevo; el anterior deja de servir. De dos refresh simultáneos con el mismo token solo uno gana |
 | POST | `/api/v1/owner/auth/logout` | `sesión` | Invalida el refresh token |
 | POST | `/api/v1/owner/auth/forgot-password` | `público` | Genera un token para restablecer la contraseña |
@@ -81,8 +81,8 @@ Una sola identidad (`users`) sirve para comensales y personal. Lo que un usuario
 | PATCH | `/api/v1/owner/me` | `sesión` | Edita `firstName`, `lastName`, `phone` |
 | PATCH | `/api/v1/owner/me/password` | `sesión` | Cambia la contraseña; pide la actual |
 | GET | `/api/v1/owner/me/profile` | `sesión` | 🆕 Perfil del personal en una llamada: usuario, `access` por organización (rol, `allRestaurants`/`restaurantIds` y permisos efectivos; un OWNER siempre los tiene todos) y `employments` (empleados vinculados con puesto y área) |
-| GET | `/api/v1/customer/me` | `sesión` | Perfil del comensal con sus preferencias alimentarias |
-| PATCH | `/api/v1/customer/me` | `sesión` | Actualiza datos personales y preferencias alimentarias |
+| GET | `/api/v1/customer/me` | `sesión` | Perfil del comensal: datos personales, `dietaryPreferences`, `allergies`, `birthDate` y `marketingOptIn` |
+| PATCH | `/api/v1/customer/me` | `sesión` | Actualiza datos personales, `dietaryPreferences`, `allergies`, `birthDate` (YYYY-MM-DD, no futura) y `marketingOptIn`. `null` borra un texto |
 | PATCH | `/api/v1/customer/me/password` | `sesión` | 🆕 `{ currentPassword, newPassword }`. Contraseña actual incorrecta → 401 `INVALID_CREDENTIALS` (igual que el personal) |
 | GET | `/api/v1/customer/me/attentions` | `sesión` | 🆕 "Mis visitas", paginado y de la más reciente a la más antigua: atenciones donde el usuario es el cliente o participó con su cuenta (las de invitado no se ligan), con la sede (`id`, `name`, `slug`), los productos cobrables, `total`, `paid` y `balance` |
 
@@ -100,11 +100,11 @@ Una sola identidad (`users`) sirve para comensales y personal. Lo que un usuario
 
 | Método | Ruta | Acceso | Cómo funciona |
 |---|---|---|---|
-| POST | `/roles` | `staff.manage` | Crea un rol de una organización. `code` único por organización, se guarda en mayúsculas |
-| GET | `/roles?organizationId=` | `staff.read` | Lista paginada de roles |
-| GET | `/roles/:id` | `staff.read` | Un rol |
-| PATCH | `/roles/:id` | `staff.manage` | Actualiza un rol |
-| DELETE | `/roles/:id` | `staff.manage` | Baja lógica |
+| POST | `/roles` | `staff.manage` | Crea un rol de una organización (`code` único por organización, en mayúsculas). Con `permissions` (códigos) crea también sus permisos en la misma transacción. Responde con `permissions` y `memberCount` |
+| GET | `/roles?organizationId=` | `staff.read` | Lista paginada de roles, cada uno con sus `permissions` efectivos (OWNER siempre todos) y `memberCount` (usuarios con ese rol) |
+| GET | `/roles/:id` | `staff.read` | Un rol con `permissions` y `memberCount` |
+| PATCH | `/roles/:id` | `staff.manage` | Actualiza nombre, descripción, `isActive` y, si viene, reemplaza `permissions` (códigos activos; 400 `UNKNOWN_PERMISSIONS` si no). Los permisos de OWNER no se editan (422). Desactivarlo con usuarios → 422 `ROLE_IN_USE` |
+| DELETE | `/roles/:id` | `staff.manage` | Baja lógica. Con usuarios asignados → 422 `ROLE_IN_USE` |
 | GET | `/roles/:id/permissions` | `staff.read` | Permisos asignados al rol (sin paginar) |
 | POST | `/roles/:id/permissions` | `staff.manage` | Asigna un permiso al rol |
 | DELETE | `/roles/:id/permissions/:permissionId` | `staff.manage` | Revoca el permiso (borrado físico de la asociación) |
@@ -119,9 +119,9 @@ Una sola identidad (`users`) sirve para comensales y personal. Lo que un usuario
 | Método | Ruta | Acceso | Cómo funciona |
 |---|---|---|---|
 | POST | `/memberships` | `staff.manage` | Vincula usuario + organización + rol + alcance: `allRestaurants=true` o `restaurantIds` (lista vacía = sin acceso a sedes). Rol y sedes deben ser de la misma organización |
-| GET | `/memberships?organizationId=&userId=` | `staff.read` | Lista paginada |
-| GET | `/memberships/:id` | `staff.read` | Una membresía |
-| PATCH | `/memberships/:id` | `staff.manage` | Cambia rol, sedes o estado |
+| GET | `/memberships?organizationId=&userId=` | `staff.read` | Usuarios de la organización: cada membresía con su `user` (nombre, email, estado de la cuenta), su `role`, sus sedes y el `employeeId` vinculado |
+| GET | `/memberships/:id` | `staff.read` | Una membresía con `user`, `role` y `employeeId` |
+| PATCH | `/memberships/:id` | `staff.manage` | Cambia en una transacción el acceso del usuario: `roleId`, `allRestaurants`/`restaurantIds`, `status` (`SUSPENDED`/`INACTIVE` le quitan el acceso a esta organización) y `employeeId` (vincula o desvincula su empleado; un empleado por usuario, 409 `EMPLOYEE_LINKED_TO_ANOTHER_USER`) |
 | DELETE | `/memberships/:id` | `staff.manage` | Baja lógica |
 
 ---
@@ -137,8 +137,8 @@ Una sola identidad (`users`) sirve para comensales y personal. Lo que un usuario
 | GET | `/organizations/:id` | `miembro` | Una organización |
 | PATCH | `/organizations/:id` | `organizations.manage` | Actualiza una organización |
 | DELETE | `/organizations/:id` | `organizations.manage` | Baja lógica |
-| POST | `/restaurants` | `restaurants.manage` | Crea una sede. `slug` y `code` se generan si no se envían; hereda moneda y zona de la organización. Al crearse se le generan los estados y tipos de servicio por defecto |
-| GET | `/restaurants?organizationId=` | `miembro` | Lista paginada de sedes |
+| POST | `/restaurants` | `restaurants.manage` | Crea una sede en una sola transacción: `slug` y `code` generados si no se envían, moneda y zona de la organización, sus estados y tipos de servicio por defecto, `floorsCount` pisos vacíos ("Piso 1", "Piso 2"...) y acceso a la nueva sede para quien la crea si su membresía está limitada a algunas sedes |
+| GET | `/restaurants?organizationId=` | `miembro` | Sedes de la organización **a las que el usuario tiene acceso** (con una membresía limitada, solo esas), por nombre. Sus cifras del día en `GET /reports/restaurants-overview` |
 | GET | `/restaurants/:id` | `miembro` | Una sede |
 | PATCH | `/restaurants/:id` | `restaurants.manage` | Actualiza una sede |
 | DELETE | `/restaurants/:id` | `restaurants.manage` | Baja lógica |
@@ -151,13 +151,13 @@ Una sola identidad (`users`) sirve para comensales y personal. Lo que un usuario
 | GET | `/restaurant-floors?restaurantId=` | `miembro` | Lista paginada de pisos |
 | GET | `/restaurant-floors/:id` | `miembro` | Un piso |
 | PATCH | `/restaurant-floors/:id` | `restaurants.manage` | Actualiza un piso |
-| DELETE | `/restaurant-floors/:id` | `restaurants.manage` | Baja lógica; solo si el piso no tiene mesas |
-| POST | `/dining-tables` | `restaurants.manage` | Crea una mesa en un piso (la sede sale del piso) |
+| DELETE | `/restaurant-floors/:id?moveTablesTo=` | `restaurants.manage` | Baja lógica. Con mesas operativas exige `moveTablesTo` (otro piso activo de la sede): las mesas pasan a ese piso en la misma transacción. Sin él → 422 `FLOOR_HAS_TABLES` |
+| POST | `/dining-tables` | `restaurants.manage` | Crea una mesa en un piso (la sede sale del piso). Nace con su QR salvo `generateQr: false`: `qrToken` y `qrUrl` solo vienen en esta respuesta. Código único en la sede |
 | GET | `/dining-tables?restaurantId=&floorId=` | `miembro` | Lista paginada de mesas |
 | GET | `/dining-tables/:id` | `miembro` | Una mesa. Incluye `qr: { active, version, generatedAt, assetUrl }`, nunca el token |
-| PATCH | `/dining-tables/:id` | `restaurants.manage` | Actualiza la mesa y sus estados: `operationalStatus` (`ACTIVE`/`INACTIVE`/`MAINTENANCE`) y `serviceStatus` (`AVAILABLE`/`RESERVED`/`CLEANING`). "Ocupada" no se guarda: es tener una atención activa |
-| DELETE | `/dining-tables/:id` | `restaurants.manage` | Baja lógica |
-| POST | `/dining-tables/:id/qr-code` | `restaurants.manage` | Genera o regenera el QR (`{ assetUrl? }`): crea un token seguro, guarda solo su SHA-256 e incrementa la versión, así que el QR anterior deja de funcionar. **`token` y `qrUrl` solo vienen en esta respuesta** |
+| PATCH | `/dining-tables/:id` | `restaurants.manage` | Actualiza la mesa y sus estados: `operationalStatus` (`ACTIVE`/`INACTIVE`/`MAINTENANCE`) y `serviceStatus` (`AVAILABLE`/`RESERVED`/`CLEANING`). "Ocupada" no se guarda: es tener una atención activa. Con una atención activa no se puede pasar a `INACTIVE`/`MAINTENANCE` (422 `TABLE_HAS_ACTIVE_ATTENTION`) |
+| DELETE | `/dining-tables/:id` | `restaurants.manage` | Baja lógica. Con una atención activa → 422 `TABLE_HAS_ACTIVE_ATTENTION` |
+| POST | `/dining-tables/:id/qr-code` | `restaurants.manage` | Genera o regenera el QR (`{ assetUrl? }`): crea un token seguro, guarda solo su SHA-256 e incrementa la versión, así que el QR anterior deja de funcionar. **`qrToken` y `qrUrl` solo vienen en esta respuesta** |
 | DELETE | `/dining-tables/:id/qr-code` | `restaurants.manage` | Revoca el QR: la mesa queda sin QR válido |
 
 ### 3.3 Áreas, puestos y empleados
@@ -200,10 +200,10 @@ Por organización y en árbol (`parentCategoryId`): Comidas > Carnes > Parrillas
 
 | Método | Ruta | Acceso | Cómo funciona |
 |---|---|---|---|
-| POST | `/products` | `catalog.manage` (sede del body) | Crea un producto en una sede, opcionalmente con `categoryIds` (validados antes de guardar) |
+| POST | `/products` | `catalog.manage` (sede del body) | Crea un producto con `categoryIds`, `tags`, `portion` y `presentation` opcionales. Con `menu: { menuId, menuSectionId?, sortOrder? }` además lo agrega a ese menú. Producto, categorías y ubicación se guardan en una sola transacción (todo se valida antes) |
 | GET | `/products?restaurantId=&categoryId=` | `miembro` | Lista paginada; `categoryId` filtra por categoría |
 | GET | `/products/:id` | `miembro` | Un producto |
-| PATCH | `/products/:id` | `catalog.manage` | Actualiza precio, `status` (`ACTIVE`/`INACTIVE`), `isAvailable` (agotado hoy), `isTakeawayAllowed` / `isDeliveryAllowed` |
+| PATCH | `/products/:id` | `catalog.manage` | Actualiza precio, `status` (`ACTIVE`/`INACTIVE`), `isAvailable` (agotado hoy), `isTakeawayAllowed` / `isDeliveryAllowed`, `tags`, `portion`, `presentation` |
 | DELETE | `/products/:id` | `catalog.manage` | Baja lógica |
 | GET | `/products/:id/categories` | `miembro` | Categorías del producto (sin paginar) |
 | POST | `/products/:id/categories` | `catalog.manage` | `{ categoryId }`: agrega una categoría activa de la organización de la sede |
@@ -220,9 +220,9 @@ Por organización y en árbol (`parentCategoryId`): Comidas > Carnes > Parrillas
 | POST | `/menus` | `catalog.manage` (sede del body) | Crea un menú |
 | GET | `/menus?restaurantId=` | `miembro` | Lista paginada |
 | GET | `/menus/:id` | `miembro` | Un menú |
-| PATCH | `/menus/:id` | `catalog.manage` | Actualiza, incluidos `status` (`DRAFT`/`ACTIVE`/`INACTIVE`) y vigencia `validFrom`/`validUntil` |
+| PATCH | `/menus/:id` | `catalog.manage` | Actualiza, incluidos `status` (`DRAFT`/`ACTIVE`/`INACTIVE`) y vigencia `validFrom`/`validUntil`. **Un solo menú activo por sede**: activar uno deja `INACTIVE` al anterior, en la misma transacción |
 | DELETE | `/menus/:id` | `catalog.manage` | Baja lógica |
-| GET | `/menus/:id/products` | `miembro` | Productos del menú |
+| GET | `/menus/:id/products` | `miembro` | Productos del menú en orden, cada uno con su `product` completo (incluidos inactivos y agotados) |
 | POST | `/menus/:id/products` | `catalog.manage` | Agrega un producto **de la misma sede**, con `menuSectionId` opcional y `displayPrice` (solo de exhibición) |
 | PATCH | `/menus/:id/products/:productId` | `catalog.manage` | Cambia sección, precio mostrado, orden o visibilidad |
 | PUT | `/menus/:id/products/order` | `catalog.manage` | 🆕 `{ menuSectionId?, productIds }`: nuevo orden de los productos de una sección (sin `menuSectionId`, los que no tienen sección). Debe traer todos los de esa lista una vez; si no, 400 `INVALID_REORDER` y no cambia nada. Una sola transacción |
@@ -231,13 +231,13 @@ Por organización y en árbol (`parentCategoryId`): Comidas > Carnes > Parrillas
 | POST | `/menus/:menuId/sections` | `catalog.manage` | Crea una sección (Entradas, Promociones...). Nombre único por menú; `categoryId` opcional para reutilizar una categoría |
 | PATCH | `/menus/:menuId/sections/:sectionId` | `catalog.manage` | Edita, ordena u oculta |
 | PUT | `/menus/:menuId/sections/order` | `catalog.manage` | 🆕 `{ ids }`: nuevo orden de todas las secciones del menú (incluidas las ocultas). Misma regla que el de productos |
-| DELETE | `/menus/:menuId/sections/:sectionId` | `catalog.manage` | Baja lógica; sus productos siguen en el menú |
+| DELETE | `/menus/:menuId/sections/:sectionId?moveProductsTo=` | `catalog.manage` | Baja lógica. Con productos exige `moveProductsTo` (otra sección activa del menú): pasan a esa sección en la misma transacción. Sin él → 422 `SECTION_HAS_PRODUCTS` (también al desactivarla por `PATCH`) |
 
 ### 4.4 Carrito del comensal
 
 | Método | Ruta | Acceso | Cómo funciona |
 |---|---|---|---|
-| POST | `/api/v1/restaurants/:slug/cart/validate` | `público` | `{ serviceType, items[{ productId, quantity, unitPrice? }] }`. Devuelve líneas con el **precio del servidor**, `subtotal`, `deliveryFee`, `total`, `minimumAmount` y problemas por producto (`PRODUCT_NOT_FOUND`, `PRODUCT_INACTIVE`, `PRODUCT_UNAVAILABLE`, `MODE_NOT_ALLOWED`, `PRICE_CHANGED`...) y del pedido (`MODE_DISABLED`, `BELOW_MINIMUM`). No guarda nada |
+| POST | `/api/v1/restaurants/:restaurant/cart/validate` | `público` | `:restaurant` es el id o el slug de la sede. `{ fulfillmentMode, items[{ productId, quantity, unitPrice? }] }`. Devuelve `items` con el **precio del servidor**, `subtotal`, `deliveryFee`, `total`, `minimumOrderAmount` y problemas por producto (`PRODUCT_NOT_FOUND`, `PRODUCT_INACTIVE`, `PRODUCT_UNAVAILABLE`, `MODE_NOT_ALLOWED`, `PRICE_CHANGED` con el `price` vigente...) y del pedido (`MODE_DISABLED`, `BELOW_MINIMUM`). No guarda nada |
 
 ---
 
@@ -247,11 +247,11 @@ Solo sedes activas: una inactiva responde 404 como si no existiera.
 
 | Método | Ruta | Acceso | Cómo funciona |
 |---|---|---|---|
-| GET | `/api/v1/restaurants` | `público` | Sedes activas, paginadas, con dirección, ubicación (`latitude`/`longitude`), moneda y `services`: sus tipos de servicio activos (`DINE_IN`, `PICKUP`, `DELIVERY`) con mínimo y costo de envío. No expone `organizationId` |
+| GET | `/api/v1/restaurants` | `público` | Sedes activas, paginadas, con dirección, ubicación (`latitude`/`longitude`), moneda y `services`: sus tipos de servicio activos (`fulfillmentMode`: `DINE_IN`, `PICKUP`, `DELIVERY`) con `minimumOrderAmount` y `deliveryFee`. No expone `organizationId` |
 | GET | `/api/v1/restaurants/slug/:slug` | `público` | La misma ficha por slug (abrir la carta por URL) |
 | GET | `/api/v1/restaurants/:id` | `público` | La misma ficha por id |
 | GET | `/api/v1/restaurants/:id/menu` | `público` | Carta vigente: el menú `ACTIVE` dentro de su vigencia (si hay varios, el que empezó más tarde; empate: el editado más recientemente), sus secciones activas en orden y sus productos visibles y activos, por orden de sección (sin sección al final) y luego orden en el menú. Cada producto trae `price` (lo que se cobra), `displayPrice` y `isAvailable` (los agotados se listan con `false`). Sin menú vigente: `menu: null` y listas vacías |
-| GET | `/api/v1/restaurants/:id/menu/search?q=&limit=6` | `público` | Sugerencias del buscador sobre la carta vigente: nombre y descripción, sin distinguir mayúsculas ni tildes. Primero las que empiezan por el texto, luego las que lo tienen en una palabra del nombre, en el nombre y en la descripción. `limit` entre 1 y 20 |
+| GET | `/api/v1/restaurants/:id/menu/search?q=&limit=6` | `público` | Sugerencias del buscador sobre la carta vigente: nombre, tags y descripción, sin distinguir mayúsculas ni tildes. Primero las que empiezan por el texto, luego las que lo tienen en una palabra del nombre, en el nombre y en la descripción. `limit` entre 1 y 20 |
 
 ---
 
@@ -284,15 +284,15 @@ Una mesa tiene como máximo una atención activa (`OPEN` o `BILL_REQUESTED`), ga
 | Método | Ruta | Acceso | Cómo funciona |
 |---|---|---|---|
 | POST | `/attentions` | `attentions.manage` | Abre una atención con `serviceTypeId` (o `fulfillmentMode`: toma el primer tipo activo de esa modalidad). Exige `diningTableId` si el tipo requiere mesa, y `fulfillment` (contacto y dirección) en recojo/delivery. Mesa ocupada → 409; tipo inactivo → 422. El costo de envío sale del tipo de servicio |
-| GET | `/attentions?restaurantId=&status=` | `miembro` | Lista paginada; `status` es el estado canónico |
+| GET | `/attentions?restaurantId=&status=&active=&from=&to=` | `miembro` | Atenciones de la sede **con sus platos** (`items`), de la más reciente a la más antigua. `active=true`: solo `OPEN`/`BILL_REQUESTED` (tablero en vivo); `from`/`to`: fecha comercial de apertura (historial) |
 | GET | `/attentions/:id` | `miembro` | Detalle: participantes, órdenes (con su estado y sus platos) y datos de recojo/delivery |
 | GET | `/attentions/:id/timeline` | `miembro` | 🆕 Historial de la atención, del más antiguo al más reciente: `ATTENTION_OPENED`, `ORDER_SUBMITTED`, `ORDER_CONFIRMED`, `ITEM_STATUS_CHANGED` (con producto, estado anterior y nuevo, quién y motivo), `BILL_REQUESTED`, `ATTENTION_CLOSED` / `ATTENTION_CANCELLED`. Se arma con lo guardado: solo se conoce el último pedido de cuenta |
-| POST | `/attentions/:id/orders` | `attentions.manage` | Orden tomada por el mozo `{ requestId, items, submittedByUserId? }`. Nombre y precio se toman del catálogo y quedan congelados. Idempotente por `requestId`; si la cuenta estaba pedida, vuelve a `OPEN` |
+| POST | `/attentions/:id/orders` | `attentions.manage` | Orden tomada por el mozo `{ requestId, items, submittedByUserId? }`. Nace `CONFIRMED` (el mozo ya la revisó); sus platos quedan `SUBMITTED` esperando a cocina. Queda a nombre del usuario de la sesión salvo `submittedByUserId`. Nombre y precio se toman del catálogo y quedan congelados. Idempotente por `requestId`; si la cuenta estaba pedida, vuelve a `OPEN` |
 | POST | `/attentions/orders/:orderId/confirm` | `attentions.manage` | Confirma una orden; solo desde `SUBMITTED` |
 | POST | `/attentions/orders/:orderId/cancel` | `attentions.manage` | `{ reason }`. Cancela la orden completa si ningún plato se sirvió: sus platos pendientes pasan a `CANCELLED` con historial. La atención y sus otras órdenes no cambian. Ya servida o cancelada → 422 `ORDER_ALREADY_FINISHED` |
-| GET | `/attentions/:id/bill` | `miembro` | Cuenta: ítems cobrables (sin rechazados ni cancelados), total, pagado y saldo |
+| GET | `/attentions/:id/bill` | `miembro` | Cuenta: ítems cobrables (sin rechazados ni cancelados) con `paid` y `balance` de cada uno, `total`, `paid`, `balance` y `payments` (todos los pagos de la atención) |
 | POST | `/attentions/:id/request-bill` | `attentions.manage` | Marca la cuenta como pedida (`BILL_REQUESTED`) |
-| POST | `/attentions/:id/close` | `attentions.manage` | Cierra la atención; solo con saldo 0 (422 si no) |
+| POST | `/attentions/:id/close` | `attentions.manage` | Cierra la atención; solo con saldo 0 (422 si no). Si ya estaba cerrada la devuelve sin cambios (200); una cancelada no se cierra |
 | POST | `/attentions/:id/cancel` | `attentions.manage` | `{ reason }`. No permitido si hay pagos confirmados. Cancela también el recojo/delivery pendiente |
 | PATCH | `/attentions/:id/fulfillment/status` | `attentions.manage` | `{ status, estimatedReadyAt? }`. Recojo: `PENDING`→`CONFIRMED`→`PREPARING`→`READY`→`COMPLETED`. Delivery agrega `OUT_FOR_DELIVERY` antes de `COMPLETED`. `CANCELLED` desde cualquier estado no final. Saltos → 409; `COMPLETED` registra `deliveredAt` |
 
@@ -300,7 +300,7 @@ Una mesa tiene como máximo una atención activa (`OPEN` o `BILL_REQUESTED`), ga
 
 | Método | Ruta | Acceso | Cómo funciona |
 |---|---|---|---|
-| GET | `/floor-plan?restaurantId=` | `miembro` | Pisos y mesas de la sede (también inactivos). Cada mesa trae `occupancy` (`AVAILABLE`, `OCCUPIED`, `BILL_REQUESTED`, `UNAVAILABLE`) y su atención activa con `total`, `paid` y `balance`. `kpis`: mesas operativas, libres, ocupadas, asientos ocupados (capacidad), atenciones activas (con recojo/delivery), cuentas pedidas y saldo por cobrar. Pensado para consultarse cada pocos segundos: solo lee atenciones activas |
+| GET | `/floor-plan?restaurantId=` | `miembro` | Pisos y mesas de la sede (también inactivos). Cada mesa trae `occupancy` (`AVAILABLE`, `OCCUPIED`, `BILL_REQUESTED`, `UNAVAILABLE`), `qr.active` y su `activeAttention` con `total`, `paid` y `balance`. `kpis`: `tables`, `availableTables`, `occupiedTables`, `occupiedCapacity`, `activeAttentions` (con recojo/delivery), `billRequested` y `balance` (saldo por cobrar). Pensado para consultarse cada pocos segundos: solo lee atenciones activas |
 
 ### 5.4 Personal: platos (tablero de cocina)
 
@@ -316,12 +316,12 @@ Una mesa tiene como máximo una atención activa (`OPEN` o `BILL_REQUESTED`), ga
 
 | Método | Ruta | Acceso | Cómo funciona |
 |---|---|---|---|
-| GET | `/api/v1/tables/qr/:token` | `comensal` | Resuelve el QR: sede, mesa y atención activa si la hay. QR revocado → 404 `QR_INVALID` |
-| POST | `/api/v1/attentions` | `comensal` | Primera orden: `{ serviceTypeId? \| fulfillmentMode?, tableToken?, restaurantId?, fulfillment?, requestId, items, displayName? }`. En mesa se une a la atención activa o la abre. Un invitado nuevo recibe `guestToken` en la respuesta |
+| GET | `/api/v1/tables/qr/:token` | `comensal` | Resuelve el QR: sede, mesa (`id`, `code`, `name`, `capacity`, `floorId`) y `activeAttention` si la hay. QR revocado → 404 `QR_INVALID`; sede inactiva → 404; mesa inactiva o en mantenimiento → 422 |
+| POST | `/api/v1/attentions` | `comensal` | Primera orden: `{ serviceTypeId? \| fulfillmentMode?, qrToken?, restaurantId?, fulfillment?, requestId, items, displayName? }`. En mesa se une a la atención activa o la abre: la mesa queda ocupada recién con este primer pedido para consumir en el local (escanear el QR no la ocupa; recojo y delivery nunca toman mesa). Un invitado nuevo recibe `guestToken` en la respuesta |
 | POST | `/api/v1/attentions/:id/orders` | `comensal` | Envía otra orden `{ requestId, items }`. Idempotente; si la cuenta estaba pedida, vuelve a `OPEN` |
 | DELETE | `/api/v1/attentions/:id/items/:itemId` | `comensal` | Cancela un plato propio mientras siga `SUBMITTED` |
 | GET | `/api/v1/attentions/:id` | `comensal` | Atención con sus órdenes y el estado de cada plato |
-| GET | `/api/v1/attentions/:id/bill` | `comensal` | Cuenta: ítems, total, pagado y saldo |
+| GET | `/api/v1/attentions/:id/bill` | `comensal` | Cuenta: ítems cobrables con `paid` y `balance` de cada uno, `total`, `paid`, `balance` y `payments` (todos los pagos con método, monto, estado y fecha) |
 | POST | `/api/v1/attentions/:id/request-bill` | `comensal` | Pide la cuenta |
 
 ---
@@ -334,10 +334,10 @@ Un pago (`payments`) se reparte entre los productos de la atención o el costo d
 
 | Método | Ruta | Acceso | Cómo funciona |
 |---|---|---|---|
-| POST | `/payments` | `payments.manage` | `{ attentionId, requestId, method, mode, amount?, allocations?, payerName?, provider?, ... }`. `mode`: `FULL` (todo el saldo), `AMOUNT` (monto libre) o `ITEMS` (`allocations` por producto; sin `orderItemId` = envío). En `FULL`/`AMOUNT` el servidor reparte por orden de creación y el envío al final; nunca confía en montos del cliente. Sin `provider` queda `PAID`; con `provider`, `PENDING` o el estado mapeado. Idempotente: 201 la primera vez, 200 al repetir. Errores: `PAYMENT_EXCEEDS_BALANCE`, `ALLOCATION_EXCEEDS_ITEM_BALANCE`, `ATTENTION_NOT_PAYABLE`, `UNMAPPED_PROVIDER_STATUS` |
-| GET | `/payments?attentionId=&restaurantId=&status=` | `payments.read` | Lista paginada con asignaciones |
+| POST | `/payments` | `payments.manage` | `{ attentionId, requestId, paymentMethod, allocationMode, amount?, allocations?, payerName?, provider?, ... }`. `allocationMode`: `FULL` (todo el saldo), `AMOUNT` (monto libre) o `ITEMS` (`allocations` por producto; sin `orderItemId` = envío). En `FULL`/`AMOUNT` el servidor reparte por orden de creación y el envío al final; nunca confía en montos del cliente. Sin `provider` queda `PAID`; con `provider`, `PENDING` o el estado mapeado. Idempotente: 201 la primera vez, 200 al repetir. Errores: `PAYMENT_EXCEEDS_BALANCE`, `ALLOCATION_EXCEEDS_ITEM_BALANCE`, `ATTENTION_NOT_PAYABLE`, `UNMAPPED_PROVIDER_STATUS` |
+| GET | `/payments?attentionId=&restaurantId=&status=&from=&to=` | `payments.read` | Lista paginada con asignaciones, del más reciente al más antiguo. `from`/`to`: fechas comerciales de la sede (un pago confirmado cuenta el día en que se pagó; los demás, el día en que se registró) |
 | GET | `/payments/:id` | `payments.read` | Un pago con sus asignaciones |
-| GET | `/payments/balance/:attentionId` | `payments.read` | Por producto y envío: total, pagado, reservado (pagos pendientes) y pendiente |
+| GET | `/payments/balance/:attentionId` | `payments.read` | Por producto y envío (`lines`): `total`, `paid`, `reserved` (pagos pendientes) y `balance` |
 | POST | `/payments/:id/cancel` | `payments.manage` | Cancela un intento `PENDING`/`PROCESSING` y libera lo reservado. Un pago confirmado no se cancela (422) |
 | PATCH | `/payments/:id/status` | `payments.manage` | 🆕 `{ status }`: seguimiento manual de un pago `PENDING`/`PROCESSING` (p. ej. el voucher del POS salió aprobado o rechazado) → `PROCESSING`, `PAID`, `FAILED` o `CANCELLED`. Confirmar exige que la atención siga activa (422 `ATTENTION_NOT_PAYABLE`); el monto ya estaba reservado, así que nunca supera el saldo. Repetir el estado actual no cambia nada. Estados finales → 409 `INVALID_PAYMENT_TRANSITION`. Reembolsos → 422 `REFUNDS_NOT_ENABLED` |
 
@@ -387,12 +387,12 @@ Tres niveles: **insumo maestro** de la organización → **stock por sede** → 
 
 | Método | Ruta | Acceso | Cómo funciona |
 |---|---|---|---|
-| POST | `/restaurant-supplies` | `inventory.manage` | `{ restaurantId, supplyId, minimumQuantity? }`: habilita el insumo en la sede con stock 0. Sede e insumo de la misma organización; una vez por sede |
-| GET | `/restaurant-supplies?restaurantId=&supplyId=&isActive=&lowStock=` | `miembro` | Stock paginado con `currentQuantity`, `minimumQuantity`, `averageUnitCost` y `lowStock` (saldo ≤ mínimo) |
+| POST | `/restaurant-supplies` | `inventory.manage` | Habilita un insumo en la sede con stock 0: uno maestro existente (`supplyId`) o uno nuevo (`supply: { categoryId, code, name, unitCode, description? }`), que se crea en la organización en la misma transacción. Opcionales `minimumQuantity` y `supplier` (proveedor habitual en la sede) |
+| GET | `/restaurant-supplies?restaurantId=&supplyId=&isActive=&lowStock=` | `miembro` | Stock paginado con `currentQuantity`, `minimumQuantity`, `averageUnitCost`, `supplier` y `lowStock` (saldo ≤ mínimo) |
 | GET | `/restaurant-supplies/:id` | `miembro` | Stock de un insumo en una sede |
-| PATCH | `/restaurant-supplies/:id` | `inventory.manage` | Solo `minimumQuantity` / `isActive`. **El saldo no se edita** |
+| PATCH | `/restaurant-supplies/:id` | `inventory.manage` | Solo `minimumQuantity`, `supplier` e `isActive`. **El saldo no se edita**: se corrige con un movimiento o un conteo |
 | DELETE | `/restaurant-supplies/:id` | `inventory.manage` | Baja lógica; conserva el historial |
-| POST | `/restaurant-supplies/:id/movements` | `inventory.manage` | `{ type, quantity, unitCost?, notes?, idempotencyKey? }` con tipo `PURCHASE`, `USAGE`, `WASTE` o `MANUAL_ADJUSTMENT_IN/OUT`. El tipo define el signo. Saldo y movimiento se guardan juntos con la fila bloqueada; una salida nunca deja stock negativo (422 `INSUFFICIENT_STOCK`). Compras con `unitCost` recalculan el costo promedio. `idempotencyKey` repetida → 200 con el mismo movimiento |
+| POST | `/restaurant-supplies/:id/movements` | `inventory.manage` | `{ type, quantity, unitCost?, supplier?, registerExpense?, notes?, idempotencyKey? }`. En compras, `supplier` pasa a ser el proveedor habitual y `registerExpense: { categoryId, paymentMethod? }` registra el costo (cantidad × costo unitario) como gasto de hoy ligado al movimiento, en la misma transacción con tipo `PURCHASE`, `USAGE`, `WASTE` o `MANUAL_ADJUSTMENT_IN/OUT`. El tipo define el signo. Saldo y movimiento se guardan juntos con la fila bloqueada; una salida nunca deja stock negativo (422 `INSUFFICIENT_STOCK`). Compras con `unitCost` recalculan el costo promedio. `idempotencyKey` repetida → 200 con el mismo movimiento |
 | POST | `/restaurant-supplies/:id/counts` | `inventory.manage` | `{ countedQuantity, notes?, idempotencyKey? }`. Calcula la diferencia y crea `COUNT_ADJUSTMENT_IN/OUT`. Sin diferencia → 200 con `movement: null` |
 | GET | `/restaurant-supplies/:id/movements` | `miembro` | Historial paginado, del más reciente al más antiguo |
 | GET | `/inventory-movements/:id` | `miembro` | Un movimiento |
@@ -416,7 +416,7 @@ El consumo automático (descontar la receta al pasar un plato a `IN_PREPARATION`
 | Método | Ruta | Acceso | Cómo funciona |
 |---|---|---|---|
 | POST | `/expense-categories` | `finance.manage` | Crea una categoría de gasto por organización |
-| GET | `/expense-categories?organizationId=` | `finance.read` | Lista paginada |
+| GET | `/expense-categories?organizationId=` | `finance.read` | Lista paginada, cada categoría con `expenseCount` (gastos vigentes, no anulados) |
 | GET | `/expense-categories/:id` | `finance.read` | Una categoría |
 | PATCH | `/expense-categories/:id` | `finance.manage` | Actualiza |
 | DELETE | `/expense-categories/:id?moveTo=` | `finance.manage` | Baja lógica. Sin `moveTo`, los gastos pasados siguen apuntando a ella. 🆕 Con `moveTo`, todos sus gastos (también los anulados) pasan a esa otra categoría activa de la misma organización en la misma transacción; responde `{ id, movedExpenses }`. Destino igual o de otra organización → 400 `INVALID_EXPENSE_CATEGORY_MOVE`; inactivo → 422 |
@@ -424,10 +424,11 @@ El consumo automático (descontar la receta al pasar un plato a `IN_PREPARATION`
 | GET | `/expenses?restaurantId=&categoryId=&status=&from=&to=` | `finance.read` | Lista paginada |
 | GET | `/expenses/:id` | `finance.read` | Un gasto |
 | PATCH | `/expenses/:id` | `finance.manage` | Corrige un gasto; no si está anulado |
-| POST | `/expenses/:id/void` | `finance.manage` | Anula (`VOIDED`): queda registrado pero deja de sumar. Los gastos no se borran |
+| DELETE | `/expenses/:id` | `finance.manage` | Anula el gasto (`VOIDED`): queda registrado pero deja de sumar y ya no se edita. Reemplaza a `POST /expenses/:id/void` |
 | GET | `/daily-closures/preview?restaurantId=&businessDate=` | `finance.read` | Calcula las cifras del cierre sin guardarlo, en la zona horaria de la sede |
-| POST | `/daily-closures` | `finance.manage` | Cierra el día: guarda una foto inmutable (atenciones por estado, ventas brutas y netas, reembolsos, gastos, efectivo esperado vs. contado, diferencia y desglose por método de pago). Un cierre por sede y fecha (409); no se cierran fechas futuras |
-| GET | `/daily-closures?restaurantId=&from=&to=` | `finance.read` | Lista paginada |
+| POST | `/daily-closures` | `finance.manage` | Cierra el día: guarda una foto inmutable (atenciones por estado, ventas brutas y netas, reembolsos, gastos, efectivo esperado vs. contado, diferencia y `byMethod`, el neto por `paymentMethod`). Si la fecha ya está cerrada → 409 (para volver a cerrarla, `PUT`); no se cierran fechas futuras |
+| PUT | `/daily-closures` | `finance.manage` | 🆕 Cierra la fecha (201, como `POST`) o la vuelve a cerrar (200): recalcula las cifras y reemplaza el cierre vigente, que queda como historial (`supersededAt`, `supersededByClosureId`). Al reemplazar, `reason` es obligatorio y queda en `replacementReason` |
+| GET | `/daily-closures?restaurantId=&from=&to=&includeSuperseded=` | `finance.read` | El cierre vigente de cada fecha, del más reciente al más antiguo; `includeSuperseded=true` agrega los reemplazados |
 | GET | `/daily-closures/:id` | `finance.read` | Un cierre con su desglose por método de pago |
 
 ---
@@ -438,8 +439,9 @@ Fechas comerciales en la zona horaria de la sede, `from` y `to` obligatorios, m�
 
 | Método | Ruta | Acceso | Cómo funciona |
 |---|---|---|---|
-| GET | `/reports/daily-financials?restaurantId=&from=&to=` | `finance.read` | Un registro por día (con ceros si no hubo actividad): atenciones abiertas/cerradas/canceladas, ventas brutas, reembolsos, ventas netas, gastos, utilidad (ventas netas − gastos, sin costo de insumos ni de personal), ticket promedio y neto por método de pago. Más `totals` del periodo (su ticket promedio es el del periodo, no el promedio de los días) |
-| GET | `/reports/metrics?restaurantId=&from=&to=&top=10` | `finance.read` | Totales del periodo, `topProducts` (ítems cobrables de atenciones no canceladas, por cantidad, con ingresos) y `stageTimes`: minutos promedio de espera (`SUBMITTED`→`IN_PREPARATION`), preparación (→`READY`), entrega (→`SERVED`) y total, medidos desde la primera vez que cada plato llegó a cada estado |
+| GET | `/reports/daily-financials?restaurantId=&from=&to=` | `finance.read` | Un registro por día (con ceros si no hubo actividad): atenciones abiertas/cerradas/canceladas, ventas brutas, reembolsos, ventas netas, gastos, utilidad (ventas netas − gastos, sin costo de insumos ni de personal), ticket promedio y `byMethod` (neto por `paymentMethod`). Más `totals` del periodo (su ticket promedio es el del periodo, no el promedio de los días) |
+| GET | `/reports/metrics?restaurantId=&from=&to=&top=10` | `finance.read` | Totales del periodo, `topProducts` (ítems cobrables de atenciones no canceladas, por cantidad, con `subtotal`) y `stageTimes` (`startStatus`, `endStatus`, `averageMinutes`, `itemCount`): minutos promedio de espera (`SUBMITTED`→`IN_PREPARATION`), preparación (→`READY`), entrega (→`SERVED`) y total, medidos desde la primera vez que cada plato llegó a cada estado |
+| GET | `/reports/restaurants-overview?organizationId=` | `finance.read` | 🆕 Tarjetas de sedes: solo las sedes a las que el usuario tiene acceso, cada una con `activeAttentions` (ahora) y `today` (cifras del día como en la serie diaria) en su zona horaria |
 
 ---
 

@@ -217,9 +217,10 @@ describe('Migrations', () => {
     });
 
     it('can be reverted and applied again', async () => {
-      // AccessCatalog first, then ConfigurableCatalogs.
-      await database.dataSource.undoLastMigration({ transaction: 'each' });
-      await database.dataSource.undoLastMigration({ transaction: 'each' });
+      // Every migration after InitialSchema, newest first, down to the legacy model.
+      for (let left = migrations.length - 1; left > 0; left--) {
+        await database.dataSource.undoLastMigration({ transaction: 'each' });
+      }
       expect(
         await query(
           `SELECT current_status FROM order_items ORDER BY current_status`,

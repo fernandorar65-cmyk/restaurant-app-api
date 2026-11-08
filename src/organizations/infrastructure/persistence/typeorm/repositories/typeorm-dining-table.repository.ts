@@ -63,4 +63,12 @@ export class TypeOrmDiningTableRepository
     });
     return rows.map((row) => this.toDomain(row));
   }
+
+  async findByFloor(floorId: string): Promise<DiningTable[]> {
+    const rows = await this.repository.find({
+      where: { floorId },
+      order: { code: 'ASC' },
+    });
+    return rows.map((row) => this.toDomain(row));
+  }
 }

@@ -133,30 +133,31 @@ export class OrderSubmissionService {
     );
     attention.acceptOrder(attentionStatuses.defaultFor(AttentionStatus.OPEN));
     await this.attentionRepository.save(attention, tx);
-    const order = await this.orderRepository.save(
-      Order.submit({
-        id: randomUUID(),
-        attentionId: attention.id,
-        requestId: input.requestId,
-        source: input.source,
-        status: orderStatuses.initial(),
-        submittedByUserId: input.submittedByUserId,
-        submittedByParticipantId: input.participantId,
-        lines: input.items.map((line) => {
-          const product = products.get(line.productId) as ProductForOrder;
-          return {
-            itemId: randomUUID(),
-            historyId: randomUUID(),
-            productId: product.id,
-            productName: product.name,
-            unitPrice: product.price,
-            quantity: line.quantity,
-            customerNote: line.customerNote,
-          };
-        }),
+    const submitted = Order.submit({
+      id: randomUUID(),
+      attentionId: attention.id,
+      requestId: input.requestId,
+      source: input.source,
+      status: orderStatuses.initial(),
+      submittedByUserId: input.submittedByUserId,
+      submittedByParticipantId: input.participantId,
+      lines: input.items.map((line) => {
+        const product = products.get(line.productId) as ProductForOrder;
+        return {
+          itemId: randomUUID(),
+          historyId: randomUUID(),
+          productId: product.id,
+          productName: product.name,
+          unitPrice: product.price,
+          quantity: line.quantity,
+          customerNote: line.customerNote,
+        };
       }),
-      tx,
-    );
+    });
+    if (submitted.confirmsOnSubmit) {
+      submitted.confirm(orderStatuses);
+    }
+    const order = await this.orderRepository.save(submitted, tx);
     return { order, items: [...order.items], created: true };
   }
 

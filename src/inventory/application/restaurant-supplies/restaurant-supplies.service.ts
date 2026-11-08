@@ -1,10 +1,18 @@
+import { ValidationDomainError } from '../../../common/domain/domain-error.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Page, PageRequest } from '../../../common/domain/pagination.js';
+import { EVENT_BUS } from '../../../common/application/ports/event-bus.port.js';
+import type { EventBus } from '../../../common/application/ports/event-bus.port.js';
+import type { PaymentMethod } from '../../../common/domain/payment-method.enum.js';
+import { Money } from '../../../common/domain/value-objects/money.js';
+import { SupplyPurchased } from '../../domain/events/supply-purchased.event.js';
+import { MovementTypeCode } from '../../domain/enums/movement-type-code.enum.js';
 import { TRANSACTION_RUNNER } from '../../../common/application/ports/transaction-runner.port.js';
 import type { TransactionRunner } from '../../../common/application/ports/transaction-runner.port.js';
 import type { TransactionContext } from '../../../common/domain/transaction-context.js';
 import { InventoryMovement } from '../../domain/entities/inventory-movement.entity.js';
+import type { RestaurantSupplySettings } from '../../domain/entities/restaurant-supply.entity.js';
 import { RestaurantSupply } from '../../domain/entities/restaurant-supply.entity.js';
 import type { MovementContext } from '../../domain/entities/restaurant-supply.entity.js';
 import { Supply } from '../../domain/entities/supply.entity.js';
@@ -31,6 +39,7 @@ import type {
 import { TENANT_LOOKUP } from '../../../common/application/ports/tenant-lookup.port.js';
 import type { TenantLookup } from '../../../common/application/ports/tenant-lookup.port.js';
 import { SuppliesService } from '../supplies/supplies.service.js';
+import type { CreateSupplyInput } from '../supplies/supplies.service.js';
 
 /** A restaurant supply together with its master definition (code, name, unit). */
 export interface RestaurantSupplyView {
@@ -67,32 +76,49 @@ export class RestaurantSuppliesService {
     @Inject(TENANT_LOOKUP) private readonly organizationLookup: TenantLookup,
     @Inject(TRANSACTION_RUNNER) private readonly transactionRunner: TransactionRunner,
     private readonly suppliesService: SuppliesService,
+    @Inject(EVENT_BUS) private readonly eventBus: EventBus,
   ) {}
 
-  /** A restaurant starts using a supply of its organization (stock 0). */
+  /**
+   * A restaurant starts using a supply of its organization (stock 0): an
+   * existing master supply (`supplyId`) or a new one (`supply`), which is
+   * then created in the same transaction.
+   */
   async enable(input: {
     restaurantId: string;
-    supplyId: string;
+    supplyId?: string;
+    supply?: Omit<CreateSupplyInput, 'organizationId'>;
     minimumQuantity?: number;
+    supplier?: string | null;
   }): Promise<RestaurantSupplyView> {
-    const supply = await this.suppliesService.findOne(input.supplyId);
-    if (!supply.isActive) {
-      throw new InactiveSupplyError(supply.id);
+    const { supplyId, supply: newSupply, ...settings } = input;
+    if (Boolean(supplyId) === Boolean(newSupply)) {
+      throw new ValidationDomainError('Indica supplyId (insumo existente) o supply (nuevo), uno de los dos');
     }
     const organizationId = (await this.organizationLookup.findRestaurant(input.restaurantId))?.organizationId ?? null;
     if (!organizationId) {
       throw new RestaurantReferenceNotFoundError(input.restaurantId);
     }
+    const supply = newSupply
+      ? await this.suppliesService.prepare({ ...newSupply, organizationId })
+      : await this.suppliesService.findOne(supplyId!);
+    if (!supply.isActive) {
+      throw new InactiveSupplyError(supply.id);
+    }
     if (organizationId !== supply.organizationId) {
       throw new SupplyFromAnotherOrganizationError();
     }
-    if (await this.restaurantSupplyRepository.find(input.restaurantId, supply.id)) {
+    if (!newSupply && (await this.restaurantSupplyRepository.find(input.restaurantId, supply.id))) {
       throw new DuplicateRestaurantSupplyError();
     }
-    const restaurantSupply = await this.restaurantSupplyRepository.save(
-      RestaurantSupply.enable({ id: randomUUID(), ...input }),
-    );
-    return { restaurantSupply, supply };
+    return this.transactionRunner.run(async (tx) => {
+      const saved = newSupply ? await this.suppliesService.save(supply, tx) : supply;
+      const restaurantSupply = await this.restaurantSupplyRepository.save(
+        RestaurantSupply.enable({ id: randomUUID(), ...settings, supplyId: saved.id }),
+        tx,
+      );
+      return { restaurantSupply, supply: saved };
+    });
   }
 
   async findPage(
@@ -124,7 +150,7 @@ export class RestaurantSuppliesService {
   /** Minimum and active flag only; the stock changes through movements. */
   async configure(
     id: string,
-    input: { minimumQuantity?: number; isActive?: boolean },
+    input: RestaurantSupplySettings,
   ): Promise<RestaurantSupplyView> {
     const { restaurantSupply, supply } = await this.findOne(id);
     restaurantSupply.configure(input);
@@ -139,12 +165,56 @@ export class RestaurantSuppliesService {
     await this.configure(id, { isActive: false });
   }
 
-  registerMovement(
+  /**
+   * A purchase may also update the restaurant's usual `supplier` and, with
+   * `registerExpense`, record its cost (quantity × unit cost) as an expense
+   * in finance, in the same transaction and linked to the movement.
+   */
+  async registerMovement(
     id: string,
-    input: MovementAuthor & { type: ManualMovementType; quantity: number; unitCost?: number | null },
+    input: MovementAuthor & {
+      type: ManualMovementType;
+      quantity: number;
+      unitCost?: number | null;
+      supplier?: string | null;
+      registerExpense?: { categoryId: string; paymentMethod?: PaymentMethod | null };
+    },
   ): Promise<MovementResult> {
-    return this.runMovement(id, input, (restaurantSupply, context) =>
-      restaurantSupply.register(input.type, input.quantity, { ...context, unitCost: input.unitCost }),
+    const { registerExpense } = input;
+    if (registerExpense && (input.type !== MovementTypeCode.PURCHASE || !input.unitCost)) {
+      throw new ValidationDomainError(
+        'Solo una compra con costo unitario puede registrarse como gasto',
+      );
+    }
+    const { supply } = await this.findOne(id);
+    return this.runMovement(
+      id,
+      input,
+      (restaurantSupply, context) => {
+        if (input.supplier !== undefined && input.type === MovementTypeCode.PURCHASE) {
+          restaurantSupply.configure({ supplier: input.supplier });
+        }
+        return restaurantSupply.register(input.type, input.quantity, {
+          ...context,
+          unitCost: input.unitCost,
+        });
+      },
+      registerExpense &&
+        ((restaurantSupply, movement, tx) =>
+          this.eventBus.publish(
+            new SupplyPurchased(
+              restaurantSupply.restaurantId,
+              movement.id,
+              Money.of(input.unitCost!).times(input.quantity).amount,
+              `Compra de ${supply.name}`,
+              input.createdByUserId ?? null,
+              {
+                categoryId: registerExpense.categoryId,
+                paymentMethod: registerExpense.paymentMethod ?? null,
+              },
+            ),
+            tx,
+          )),
     );
   }
 
@@ -213,6 +283,12 @@ export class RestaurantSuppliesService {
       context: MovementContext,
       tx: TransactionContext,
     ) => InventoryMovement | null | Promise<InventoryMovement | null>,
+    /** Runs after a new movement is saved, in the same transaction. */
+    onApplied?: (
+      restaurantSupply: RestaurantSupply,
+      movement: InventoryMovement,
+      tx: TransactionContext,
+    ) => Promise<void>,
   ): Promise<MovementResult> {
     const idempotencyKey = author.idempotencyKey?.trim() || null;
     const { movement, created } = await this.transactionRunner.run(async (tx) => {
@@ -246,6 +322,7 @@ export class RestaurantSuppliesService {
       if (applied) {
         await this.restaurantSupplyRepository.save(restaurantSupply, tx);
         await this.movementRepository.insert(applied, tx);
+        await onApplied?.(restaurantSupply, applied, tx);
       }
       return { movement: applied, created: applied !== null };
     });

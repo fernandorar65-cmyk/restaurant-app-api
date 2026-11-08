@@ -10,6 +10,8 @@ import {
   Min,
 } from 'class-validator';
 import { MenuProduct } from '../../../../domain/entities/menu-product.entity.js';
+import type { Product } from '../../../../domain/entities/product.entity.js';
+import { ProductResponseDto } from '../products/product-response.dto.js';
 
 export class AddMenuProductDto {
   @ApiProperty({ example: '7c1e6f2a-2222-4b3a-9a1a-9f3b2c1d4e5f' })
@@ -113,4 +115,23 @@ export class ReorderMenuProductsDto {
   @ArrayMaxSize(500)
   @IsUUID('all', { each: true })
   productIds: string[];
+}
+
+export class MenuProductDetailResponseDto extends MenuProductResponseDto {
+  @ApiProperty({
+    type: ProductResponseDto,
+    description: 'El producto (incluso inactivo o agotado), para la administración de la carta',
+  })
+  product: ProductResponseDto;
+
+  static fromEntry(
+    menuProduct: MenuProduct,
+    product: Product,
+  ): MenuProductDetailResponseDto {
+    return Object.assign(
+      new MenuProductDetailResponseDto(),
+      MenuProductResponseDto.fromDomain(menuProduct),
+      { product: ProductResponseDto.fromDomain(product) },
+    );
+  }
 }

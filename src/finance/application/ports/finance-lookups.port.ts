@@ -50,15 +50,15 @@ export interface ProductSalesRow {
   productId: string;
   productName: string;
   quantity: number;
-  revenue: number;
+  subtotal: number;
 }
 
 /** Average minutes items spent between two canonical kitchen states. */
 export interface StageTime {
-  from: string;
-  to: string;
+  startStatus: string;
+  endStatus: string;
   averageMinutes: number;
-  items: number;
+  itemCount: number;
 }
 
 /** Attention activity of a business date (attention context). */
@@ -72,4 +72,6 @@ export interface AttentionStatsPort {
   countsByDate(period: ReportPeriod): Promise<DatedAttentionCounts[]>;
   topProducts(period: ReportPeriod, limit: number): Promise<ProductSalesRow[]>;
   stageTimes(period: ReportPeriod): Promise<StageTime[]>;
+  /** Attentions open right now. */
+  activeCount(restaurantId: string): Promise<number>;
 }

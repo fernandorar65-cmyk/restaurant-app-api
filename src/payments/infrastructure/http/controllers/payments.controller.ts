@@ -21,6 +21,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { ParseBusinessDatePipe } from '../../../../common/infrastructure/http/parse-business-date.pipe.js';
 import type { PageRequest } from '../../../../common/domain/pagination.js';
 import {
   CurrentUser,
@@ -75,8 +76,8 @@ export class PaymentsController {
     const { payment, created } = await this.registration.register({
       attentionId: dto.attentionId,
       requestId: dto.requestId,
-      method: dto.method,
-      mode: dto.mode,
+      method: dto.paymentMethod,
+      mode: dto.allocationMode,
       amount: dto.amount,
       allocations: dto.allocations,
       payerUserId: dto.payerUserId,
@@ -96,10 +97,16 @@ export class PaymentsController {
     Scope.restaurant('query'),
   )
   @Get()
-  @ApiOperation({ summary: 'Listar pagos' })
+  @ApiOperation({
+    summary: 'Listar pagos de una atención o de una sede',
+    description:
+      'Del más reciente al más antiguo. from / to: fechas comerciales en la zona horaria de la sede; un pago confirmado cuenta el día en que se pagó y uno pendiente o fallido el día en que se registró',
+  })
   @ApiQuery({ name: 'attentionId', required: false })
   @ApiQuery({ name: 'restaurantId', required: false })
   @ApiQuery({ name: 'status', required: false, enum: PaymentStatusCode })
+  @ApiQuery({ name: 'from', required: false, example: '2026-11-01' })
+  @ApiQuery({ name: 'to', required: false, example: '2026-11-08' })
   @ApiPaginatedResponse(PaymentResponseDto)
   async findAll(
     @Pagination() page: PageRequest,
@@ -109,9 +116,11 @@ export class PaymentsController {
     restaurantId?: string,
     @Query('status', new ParseEnumPipe(PaymentStatusCode, { optional: true }))
     status?: PaymentStatusCode,
+    @Query('from', new ParseBusinessDatePipe({ optional: true })) from?: string,
+    @Query('to', new ParseBusinessDatePipe({ optional: true })) to?: string,
   ): Promise<PageResponse<PaymentResponseDto>> {
     const payments = await this.paymentsService.findPage(
-      { attentionId, restaurantId, status },
+      { attentionId, restaurantId, status, from, to },
       page,
     );
     return toPageResponse(payments, (payment) =>

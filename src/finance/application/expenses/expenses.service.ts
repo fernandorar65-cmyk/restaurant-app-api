@@ -1,3 +1,6 @@
+import type { TransactionContext } from '../../../common/domain/transaction-context.js';
+import type { PaymentMethod } from '../../../common/domain/payment-method.enum.js';
+import { BusinessDate } from '../../../common/domain/value-objects/business-date.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Page, PageRequest } from '../../../common/domain/pagination.js';
@@ -16,7 +19,10 @@ import type {
 } from '../../domain/repositories/expense.repository.js';
 import { ExpenseCategoriesService } from '../expense-categories/expense-categories.service.js';
 import { TENANT_LOOKUP } from '../../../common/application/ports/tenant-lookup.port.js';
-import type { TenantLookup } from '../../../common/application/ports/tenant-lookup.port.js';
+import type {
+  TenantLookup,
+  TenantRestaurant,
+} from '../../../common/application/ports/tenant-lookup.port.js';
 
 export interface RegisterExpenseInput extends ExpenseDetails {
   restaurantId: string;
@@ -42,6 +48,36 @@ export class ExpensesService {
     await this.assertCategoryFits(input.categoryId, input.restaurantId);
     return this.expenseRepository.save(
       Expense.register({ ...input, id: randomUUID(), registeredByUserId }),
+    );
+  }
+
+  /**
+   * The cost of a stock purchase (inventory), dated today in the restaurant's
+   * time zone and linked to its movement. Runs in the purchase's transaction.
+   */
+  async registerForPurchase(
+    input: {
+      restaurantId: string;
+      categoryId: string;
+      inventoryMovementId: string;
+      description: string;
+      amount: number;
+      paymentMethod: PaymentMethod | null;
+      registeredByUserId: string | null;
+    },
+    tx: TransactionContext,
+  ): Promise<Expense> {
+    const restaurant = await this.assertCategoryFits(
+      input.categoryId,
+      input.restaurantId,
+    );
+    return this.expenseRepository.save(
+      Expense.register({
+        ...input,
+        id: randomUUID(),
+        expenseDate: BusinessDate.today(restaurant.timeZone).value,
+      }),
+      tx,
     );
   }
 
@@ -76,7 +112,7 @@ export class ExpensesService {
   private async assertCategoryFits(
     categoryId: string,
     restaurantId: string,
-  ): Promise<void> {
+  ): Promise<TenantRestaurant> {
     const restaurant = await this.organizationLookup.findRestaurant(restaurantId);
     if (!restaurant) {
       throw new RestaurantReferenceNotFoundError(restaurantId);
@@ -88,5 +124,6 @@ export class ExpensesService {
     if (!category.isActive) {
       throw new InactiveExpenseCategoryError();
     }
+    return restaurant;
   }
 }

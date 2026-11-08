@@ -218,9 +218,17 @@ describe('Attention', () => {
       );
     });
 
-    it('cannot close twice', () => {
+    it('treats closing twice as a harmless no-op', () => {
       const attention = openAtTable();
-      attention.close(0, catalog.defaultFor(CLOSED));
+      expect(attention.close(0, catalog.defaultFor(CLOSED))).toBe(true);
+      const closedAt = attention.closedAt;
+      expect(attention.close(0, catalog.defaultFor(CLOSED))).toBe(false);
+      expect(attention.closedAt).toBe(closedAt);
+    });
+
+    it('cannot close a cancelled attention', () => {
+      const attention = openAtTable();
+      attention.cancel('Se fueron', 0, catalog.defaultFor(CANCELLED));
       expect(() => attention.close(0, catalog.defaultFor(CLOSED))).toThrow(
         AttentionNotActiveError,
       );

@@ -3,6 +3,7 @@ import { PAYMENT_LEDGER_REPOSITORY } from '../../domain/repositories/payment-led
 import type {
   DatedMethodTotals,
   MethodTotals,
+  PaymentSummary,
   PaymentLedgerRepository,
 } from '../../domain/repositories/payment-ledger.repository.js';
 
@@ -40,5 +41,13 @@ export class PaymentLedgerService {
     timeZone: string,
   ): Promise<DatedMethodTotals[]> {
     return this.ledgerRepository.totalsByDate(restaurantId, from, to, timeZone);
+  }
+
+  paymentsOf(attentionId: string): Promise<PaymentSummary[]> {
+    return this.ledgerRepository.paymentsOf(attentionId);
+  }
+
+  paidByItem(attentionId: string): Promise<{ orderItemId: string; paid: number }[]> {
+    return this.ledgerRepository.paidByItem(attentionId);
   }
 }

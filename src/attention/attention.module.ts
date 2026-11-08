@@ -29,6 +29,7 @@ import { ORDER_ITEM_REPOSITORY } from './domain/repositories/order-item.reposito
 import { DinerIdentityResolver } from './infrastructure/http/auth/diner-identity.resolver.js';
 import { AttentionScopeResolvers } from './infrastructure/http/attention-scope-resolvers.js';
 import { AttentionsController } from './infrastructure/http/controllers/attentions.controller.js';
+import { DiningTableWithdrawnListener } from './infrastructure/events/dining-table-withdrawn.listener.js';
 import { FloorPlanController } from './infrastructure/http/controllers/floor-plan.controller.js';
 import { FloorPlanService } from './application/floor-plan/floor-plan.service.js';
 import { CustomerVisitsController } from './infrastructure/http/controllers/customer-visits.controller.js';
@@ -82,6 +83,7 @@ import { TypeOrmOrderItemRepository } from './infrastructure/persistence/typeorm
     AttentionLifecycleService,
     AttentionQueriesService,
     FloorPlanService,
+    DiningTableWithdrawnListener,
     AttentionReportsService,
     OrderSubmissionService,
     OrdersService,

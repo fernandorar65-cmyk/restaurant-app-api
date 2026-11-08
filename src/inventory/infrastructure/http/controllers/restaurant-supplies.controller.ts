@@ -59,7 +59,9 @@ export class RestaurantSuppliesController {
   @Authorize('inventory.manage', Scope.restaurant('body'))
   @Post()
   @ApiOperation({
-    summary: 'Habilitar un insumo maestro en una sede (stock 0)',
+    summary: 'Habilitar un insumo en una sede (stock 0)',
+    description:
+      'Con supplyId usa un insumo maestro existente de la organización; con supply crea el insumo maestro y lo habilita aquí en la misma transacción (uno de los dos). supplier: proveedor habitual en la sede',
   })
   @ApiCreatedResponse({ type: RestaurantSupplyResponseDto })
   async enable(
@@ -166,6 +168,8 @@ export class RestaurantSuppliesController {
       type: dto.type,
       quantity: dto.quantity,
       unitCost: dto.unitCost,
+      supplier: dto.supplier,
+      registerExpense: dto.registerExpense,
       notes: dto.notes,
       idempotencyKey: dto.idempotencyKey,
       createdByUserId: user.id,

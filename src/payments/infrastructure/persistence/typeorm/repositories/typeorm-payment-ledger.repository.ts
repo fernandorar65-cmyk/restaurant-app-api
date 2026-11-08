@@ -6,6 +6,7 @@ import { Money } from '../../../../../common/domain/value-objects/money.js';
 import {
   DatedMethodTotals,
   MethodTotals,
+  PaymentSummary,
   PaymentLedgerRepository,
 } from '../../../../domain/repositories/payment-ledger.repository.js';
 import { PaymentAllocationOrmEntity } from '../entities/payment-allocation.orm-entity.js';
@@ -158,5 +159,41 @@ export class TypeOrmPaymentLedgerRepository implements PaymentLedgerRepository {
     return [...totals.values()].sort(
       (a, b) => a.businessDate.localeCompare(b.businessDate) || a.method.localeCompare(b.method),
     );
+  }
+
+  async paymentsOf(attentionId: string): Promise<PaymentSummary[]> {
+    const rows = await this.payments.find({
+      where: { attentionId },
+      relations: { status: true },
+      order: { createdAt: 'ASC' },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      paymentMethod: row.paymentMethod,
+      amount: Money.parse(row.amount).amount,
+      status: row.status.code,
+      paidAt: row.paidAt,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  async paidByItem(
+    attentionId: string,
+  ): Promise<{ orderItemId: string; paid: number }[]> {
+    const rows = await this.allocations
+      .createQueryBuilder('allocation')
+      .innerJoin('allocation.payment', 'payment')
+      .innerJoin('payment.status', 'status')
+      .select('allocation.order_item_id', 'orderItemId')
+      .addSelect('SUM(allocation.allocated_amount)', 'paid')
+      .where('payment.attention_id = :attentionId', { attentionId })
+      .andWhere('allocation.order_item_id IS NOT NULL')
+      .andWhere('status.counts_toward_balance')
+      .groupBy('allocation.order_item_id')
+      .getRawMany<{ orderItemId: string; paid: string }>();
+    return rows.map((row) => ({
+      orderItemId: row.orderItemId,
+      paid: Money.parse(row.paid).amount,
+    }));
   }
 }

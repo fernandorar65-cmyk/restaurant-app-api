@@ -10,7 +10,11 @@ export interface RestaurantRepository {
   findBySlug(slug: string): Promise<Restaurant | null>;
   findByCode(organizationId: string, code: string): Promise<Restaurant | null>;
   findPage(
-    filter: { organizationId?: string; status?: RestaurantStatus },
+    filter: {
+      organizationId?: string;
+      status?: RestaurantStatus;
+      ids?: string[];
+    },
     page: PageRequest,
   ): Promise<Page<Restaurant>>;
   save(restaurant: Restaurant, tx?: TransactionContext): Promise<Restaurant>;

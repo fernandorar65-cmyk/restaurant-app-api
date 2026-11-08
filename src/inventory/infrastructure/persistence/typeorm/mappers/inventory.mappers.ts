@@ -79,6 +79,7 @@ export class RestaurantSupplyMapper {
       supplyId: orm.supplyId,
       currentQuantity: orm.currentQuantity,
       minimumQuantity: orm.minimumQuantity,
+      supplier: orm.supplier,
       averageUnitCost: orm.averageUnitCost,
       isActive: orm.isActive,
       createdAt: orm.createdAt,
@@ -96,6 +97,7 @@ export class RestaurantSupplyMapper {
     orm.supplyId = domain.supplyId;
     orm.currentQuantity = domain.currentQuantity;
     orm.minimumQuantity = domain.minimumQuantity;
+    orm.supplier = domain.supplier;
     orm.averageUnitCost = domain.averageUnitCost;
     orm.isActive = domain.isActive;
     return orm;

@@ -37,7 +37,7 @@ export class CartValidateItemDto {
 export class CartValidateDto {
   @ApiProperty({ enum: SERVICE_MODES, example: 'DINE_IN' })
   @IsIn(SERVICE_MODES)
-  serviceType: ServiceMode;
+  fulfillmentMode: ServiceMode;
 
   @ApiProperty({ type: [CartValidateItemDto] })
   @IsArray()

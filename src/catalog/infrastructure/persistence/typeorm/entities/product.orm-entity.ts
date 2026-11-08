@@ -43,6 +43,15 @@ export class ProductOrmEntity extends BaseOrmEntity {
   @Column({ name: 'preparation_minutes', type: 'int', nullable: true })
   preparationMinutes: number | null;
 
+  @Column({ type: 'text', array: true, default: () => "'{}'" })
+  tags: string[];
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  portion: string | null;
+
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  presentation: string | null;
+
   @Column({ name: 'is_available', type: 'boolean', default: true })
   isAvailable: boolean;
 

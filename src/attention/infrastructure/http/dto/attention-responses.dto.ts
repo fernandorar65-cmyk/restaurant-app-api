@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Money } from '../../../../common/domain/value-objects/money.js';
 import type {
-  AttentionBill,
+  AttentionAccount,
   AttentionDetail,
   AttentionVisit,
 } from '../../../application/attentions/attention-queries.service.js';
@@ -157,6 +158,26 @@ export class OrderItemResponseDto {
     dto.createdAt = item.createdAt;
     dto.updatedAt = item.updatedAt;
     return dto;
+  }
+}
+
+export class AttentionWithItemsResponseDto extends AttentionResponseDto {
+  @ApiProperty({
+    type: [OrderItemResponseDto],
+    description:
+      'Todos los platos de la atención, del más antiguo al más reciente',
+  })
+  items: OrderItemResponseDto[];
+
+  static fromAttention(
+    attention: Attention,
+    items: OrderItem[],
+  ): AttentionWithItemsResponseDto {
+    return Object.assign(
+      new AttentionWithItemsResponseDto(),
+      AttentionResponseDto.fromDomain(attention),
+      { items: items.map((item) => OrderItemResponseDto.fromDomain(item)) },
+    );
   }
 }
 
@@ -320,6 +341,39 @@ export class AttentionDetailResponseDto extends AttentionResponseDto {
   }
 }
 
+export class BillItemResponseDto extends OrderItemResponseDto {
+  @ApiProperty({ description: 'Cubierto por pagos confirmados' })
+  paid: number;
+
+  @ApiProperty({
+    description: 'Pendiente de este producto (subtotal - pagado)',
+  })
+  balance: number;
+}
+
+export class BillPaymentResponseDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty({ example: 'CASH' })
+  paymentMethod: string;
+
+  @ApiProperty()
+  amount: number;
+
+  @ApiProperty({
+    example: 'PAID',
+    description: 'Estado del pago (PENDING, PAID, FAILED...)',
+  })
+  status: string;
+
+  @ApiPropertyOptional({ type: Date, nullable: true })
+  paidAt: Date | null;
+
+  @ApiProperty()
+  createdAt: Date;
+}
+
 export class AttentionBillResponseDto {
   @ApiProperty()
   attentionId: string;
@@ -328,10 +382,11 @@ export class AttentionBillResponseDto {
   status: AttentionStatus;
 
   @ApiProperty({
-    type: [OrderItemResponseDto],
-    description: 'Solo ítems cobrables (sin rechazados ni cancelados)',
+    type: [BillItemResponseDto],
+    description:
+      'Solo ítems cobrables (sin rechazados ni cancelados), con lo pagado de cada uno',
   })
-  items: OrderItemResponseDto[];
+  items: BillItemResponseDto[];
 
   @ApiProperty()
   subtotal: number;
@@ -348,11 +403,31 @@ export class AttentionBillResponseDto {
   @ApiProperty()
   balance: number;
 
-  static fromBill(bill: AttentionBill): AttentionBillResponseDto {
+  @ApiProperty({
+    type: [BillPaymentResponseDto],
+    description:
+      'Todos los pagos de la atención (cualquier estado), del más antiguo al más reciente',
+  })
+  payments: BillPaymentResponseDto[];
+
+  static fromAccount(bill: AttentionAccount): AttentionBillResponseDto {
     const dto = new AttentionBillResponseDto();
     dto.attentionId = bill.attention.id;
     dto.status = bill.attention.status;
-    dto.items = bill.items.map((item) => OrderItemResponseDto.fromDomain(item));
+    dto.items = bill.items.map((item) => {
+      const paid = bill.paidByItem.get(item.id) ?? 0;
+      return Object.assign(
+        new BillItemResponseDto(),
+        OrderItemResponseDto.fromDomain(item),
+        {
+          paid,
+          balance: Money.of(item.subtotal).minus(Money.of(paid)).amount,
+        },
+      );
+    });
+    dto.payments = bill.payments.map((payment) =>
+      Object.assign(new BillPaymentResponseDto(), payment),
+    );
     dto.subtotal = bill.subtotal;
     dto.deliveryFee = bill.deliveryFee;
     dto.total = bill.total;
@@ -427,6 +502,12 @@ class TableQrTableDto {
 
   @ApiProperty({ example: 'Mesa 1' })
   name: string;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, example: 4 })
+  capacity: number | null;
+
+  @ApiProperty()
+  floorId: string;
 }
 
 export class TableQrResolveResponseDto {
@@ -522,21 +603,21 @@ export class TimelineEventResponseDto {
     nullable: true,
     description: 'Estado canónico anterior del plato',
   })
-  fromStatus: string | null;
+  previousStatus: string | null;
 
   @ApiPropertyOptional({
     type: String,
     nullable: true,
     description: 'Estado canónico nuevo del plato',
   })
-  toStatus: string | null;
+  newStatus: string | null;
 
   @ApiPropertyOptional({
     type: String,
     nullable: true,
     description: 'Estado de la sede (nombre y color en GET /order-statuses)',
   })
-  toStatusId: string | null;
+  newStatusId: string | null;
 
   @ApiPropertyOptional({
     type: String,

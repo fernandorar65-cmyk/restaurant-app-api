@@ -37,20 +37,16 @@ export class TenantLookupAdapter implements TenantLookup {
     return this.resolve(() => this.restaurantsService.findBySlug(slug));
   }
 
+  async findRestaurantsOf(organizationId: string): Promise<TenantRestaurant[]> {
+    const restaurants = await this.restaurantsService.findAllOf(organizationId);
+    return restaurants.map((restaurant) => toTenant(restaurant));
+  }
+
   private async resolve(
     find: () => Promise<Restaurant>,
   ): Promise<TenantRestaurant | null> {
     try {
-      const restaurant = await find();
-      return {
-        id: restaurant.id,
-        organizationId: restaurant.organizationId,
-        name: restaurant.name,
-        slug: restaurant.slug,
-        isActive: restaurant.isActive,
-        currencyCode: restaurant.currencyCode,
-        timeZone: restaurant.timezone,
-      };
+      return toTenant(await find());
     } catch (error) {
       if (error instanceof RestaurantNotFoundError) {
         return null;
@@ -58,4 +54,16 @@ export class TenantLookupAdapter implements TenantLookup {
       throw error;
     }
   }
+}
+
+function toTenant(restaurant: Restaurant): TenantRestaurant {
+  return {
+    id: restaurant.id,
+    organizationId: restaurant.organizationId,
+    name: restaurant.name,
+    slug: restaurant.slug,
+    isActive: restaurant.isActive,
+    currencyCode: restaurant.currencyCode,
+    timeZone: restaurant.timezone,
+  };
 }

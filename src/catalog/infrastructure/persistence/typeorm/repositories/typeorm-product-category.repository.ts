@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import type { TransactionContext } from '../../../../../common/domain/transaction-context.js';
+import { transactionalRepository } from '../../../../../common/infrastructure/persistence/typeorm-base.repository.js';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ProductCategoryRepository } from '../../../../domain/repositories/product-category.repository.js';
@@ -20,8 +22,15 @@ export class TypeOrmProductCategoryRepository implements ProductCategoryReposito
     return this.repository.exists({ where: { productId, categoryId } });
   }
 
-  async add(productId: string, categoryId: string): Promise<void> {
-    await this.repository.insert({ productId, categoryId });
+  async add(
+    productId: string,
+    categoryId: string,
+    tx?: TransactionContext,
+  ): Promise<void> {
+    await transactionalRepository(this.repository, tx).insert({
+      productId,
+      categoryId,
+    });
   }
 
   async remove(productId: string, categoryId: string): Promise<boolean> {

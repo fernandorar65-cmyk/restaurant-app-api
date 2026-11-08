@@ -16,7 +16,7 @@ export class ServiceOfferResponseDto {
   name: string;
 
   @ApiProperty({ enum: ['DINE_IN', 'PICKUP', 'DELIVERY'] })
-  mode: string;
+  fulfillmentMode: string;
 
   @ApiProperty({ example: 30, description: '0 = sin mínimo' })
   minimumOrderAmount: number;
@@ -28,7 +28,7 @@ export class ServiceOfferResponseDto {
     const dto = new ServiceOfferResponseDto();
     dto.code = offer.code;
     dto.name = offer.name;
-    dto.mode = offer.mode;
+    dto.fulfillmentMode = offer.fulfillmentMode;
     dto.minimumOrderAmount = offer.minimumOrderAmount;
     dto.deliveryFee = offer.deliveryFee;
     return dto;
@@ -123,6 +123,15 @@ export class StorefrontProductResponseDto {
 
   @ApiPropertyOptional({ type: Number, nullable: true })
   preparationMinutes: number | null;
+
+  @ApiProperty({ type: [String], example: ['picante'] })
+  tags: string[];
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: '300 g' })
+  portion: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  presentation: string | null;
 
   @ApiProperty({ description: 'false = agotado hoy (se muestra igual)' })
   isAvailable: boolean;

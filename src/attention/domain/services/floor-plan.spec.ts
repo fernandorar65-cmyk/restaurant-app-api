@@ -47,10 +47,10 @@ describe('floorPlanKpis', () => {
       tables: 3,
       availableTables: 1,
       occupiedTables: 2,
-      occupiedSeats: 10,
+      occupiedCapacity: 10,
       activeAttentions: 3,
       billRequested: 1,
-      pendingAmount: 75.3,
+      balance: 75.3,
     });
   });
 
@@ -59,7 +59,7 @@ describe('floorPlanKpis', () => {
       floorPlanKpis(
         [t1],
         [{ diningTableId: 't1', status: AttentionStatus.OPEN, balance: -5 }],
-      ).pendingAmount,
+      ).balance,
     ).toBe(0);
   });
 });

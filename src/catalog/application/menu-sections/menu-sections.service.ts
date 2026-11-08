@@ -4,8 +4,12 @@ import { MenuSection } from '../../domain/entities/menu-section.entity.js';
 import type { MenuSectionDetails } from '../../domain/entities/menu-section.entity.js';
 import {
   DuplicateMenuSectionNameError,
+  InvalidSectionMoveError,
   MenuSectionNotFoundError,
+  SectionHasProductsError,
 } from '../../domain/exceptions/catalog.errors.js';
+import { MENU_PRODUCT_REPOSITORY } from '../../domain/repositories/menu-product.repository.js';
+import type { MenuProductRepository } from '../../domain/repositories/menu-product.repository.js';
 import { MENU_SECTION_REPOSITORY } from '../../domain/repositories/menu-section.repository.js';
 import type { MenuSectionRepository } from '../../domain/repositories/menu-section.repository.js';
 import { CategoriesService } from '../categories/categories.service.js';
@@ -29,6 +33,8 @@ export class MenuSectionsService {
     private readonly categoriesService: CategoriesService,
     @Inject(TRANSACTION_RUNNER)
     private readonly transactionRunner: TransactionRunner,
+    @Inject(MENU_PRODUCT_REPOSITORY)
+    private readonly menuProductRepository: MenuProductRepository,
   ) {}
 
   async create(
@@ -69,6 +75,12 @@ export class MenuSectionsService {
     input: MenuSectionDetails,
   ): Promise<MenuSection> {
     const section = await this.findOne(menuId, sectionId);
+    if (section.isActive && input.isActive === false) {
+      const products = await this.productsIn(menuId, sectionId);
+      if (products.length > 0) {
+        throw new SectionHasProductsError(products.length);
+      }
+    }
     if (input.categoryId && input.categoryId !== section.categoryId) {
       await this.assertCategoryFitsMenu(menuId, input.categoryId);
     }
@@ -77,9 +89,44 @@ export class MenuSectionsService {
     return this.sectionRepository.save(section);
   }
 
-  /** Products stay in the menu; the section just stops being shown. */
-  async deactivate(menuId: string, sectionId: string): Promise<void> {
-    await this.update(menuId, sectionId, { isActive: false });
+  /**
+   * A section with products can't be retired on its own (they would lose
+   * their place in the menu): with `moveProductsTo` they move to that other
+   * active section of the same menu first, in the same transaction.
+   */
+  async deactivate(
+    menuId: string,
+    sectionId: string,
+    moveProductsTo?: string,
+  ): Promise<void> {
+    const section = await this.findOne(menuId, sectionId);
+    const products = await this.productsIn(menuId, sectionId);
+    if (products.length > 0 && !moveProductsTo) {
+      throw new SectionHasProductsError(products.length);
+    }
+    if (moveProductsTo) {
+      const target = await this.findOne(menuId, moveProductsTo);
+      if (target.id === section.id) {
+        throw new InvalidSectionMoveError('el destino es la misma sección');
+      }
+      if (!target.isActive) {
+        throw new InvalidSectionMoveError('la sección destino está inactiva');
+      }
+    }
+    section.update({ isActive: false });
+    await this.transactionRunner.run(async (tx) => {
+      for (const entry of products) {
+        entry.update({ menuSectionId: moveProductsTo });
+        await this.menuProductRepository.save(entry, tx);
+      }
+      await this.sectionRepository.save(section, tx);
+    });
+  }
+
+  private async productsIn(menuId: string, sectionId: string) {
+    return (await this.menuProductRepository.findByMenu(menuId)).filter(
+      (entry) => entry.menuSectionId === sectionId,
+    );
   }
 
   private async findOne(menuId: string, sectionId: string): Promise<MenuSection> {

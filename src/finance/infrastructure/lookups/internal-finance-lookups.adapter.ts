@@ -65,4 +65,8 @@ export class InternalAttentionStatsAdapter implements AttentionStatsPort {
   stageTimes(period: ReportPeriod): Promise<StageTime[]> {
     return this.reports.stageDurations(period);
   }
+
+  activeCount(restaurantId: string): Promise<number> {
+    return this.reports.activeCount(restaurantId);
+  }
 }

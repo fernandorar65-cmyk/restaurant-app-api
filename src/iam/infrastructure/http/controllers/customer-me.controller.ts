@@ -47,17 +47,27 @@ export class CustomerMeController {
   @Authenticated()
   @Patch()
   @ApiOperation({
-    summary: 'Actualiza datos personales y preferencias alimentarias',
+    summary:
+      'Actualiza datos personales, preferencias alimentarias, alergias, cumpleaños y consentimiento de marketing',
   })
   @ApiOkResponse({ type: CustomerMeResponseDto })
   async update(
     @CurrentUser() current: RequestUser,
     @Body() dto: UpdateCustomerMeDto,
   ): Promise<CustomerMeResponseDto> {
-    const { dietaryPreferences, ...personal } = dto;
+    const {
+      dietaryPreferences,
+      allergies,
+      birthDate,
+      marketingOptIn,
+      ...personal
+    } = dto;
     const user = await this.usersService.update(current.id, personal);
     const profile = await this.profilesService.update(current.id, {
       dietaryPreferences,
+      allergies,
+      birthDate,
+      marketingOptIn,
     });
     return CustomerMeResponseDto.fromProfile(user, profile);
   }

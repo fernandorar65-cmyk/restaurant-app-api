@@ -40,8 +40,15 @@ export class TypeOrmRolePermissionRepository implements RolePermissionRepository
     return RolePermissionMapper.toDomain(saved);
   }
 
-  async delete(roleId: string, permissionId: string): Promise<boolean> {
-    const result = await this.repository.delete({ roleId, permissionId });
+  async delete(
+    roleId: string,
+    permissionId: string,
+    tx?: TransactionContext,
+  ): Promise<boolean> {
+    const result = await transactionalRepository(this.repository, tx).delete({
+      roleId,
+      permissionId,
+    });
     return (result.affected ?? 0) > 0;
   }
 }

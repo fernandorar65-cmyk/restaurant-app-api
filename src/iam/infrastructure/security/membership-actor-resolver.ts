@@ -3,6 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import type { ActorResolver } from '../../../common/application/ports/actor-resolver.port.js';
 import { Actor, PERMISSION_CODES } from '../../../common/domain/access.js';
+import { UserStatus } from '../../domain/enums/user-status.enum.js';
 import { MembershipStatus } from '../../domain/enums/membership-status.enum.js';
 import { OWNER_ROLE_CODE } from '../../domain/owner-role.js';
 
@@ -24,10 +25,9 @@ export class MembershipActorResolver implements ActorResolver {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
   async resolve(userId: string): Promise<Actor> {
-    const [user] = await this.dataSource.query<{ is_platform_admin: boolean }[]>(
-      'SELECT is_platform_admin FROM users WHERE id = $1',
-      [userId],
-    );
+    const [user] = await this.dataSource.query<
+      { is_platform_admin: boolean; status: string }[]
+    >('SELECT is_platform_admin, status FROM users WHERE id = $1', [userId]);
     const rows = await this.dataSource.query<GrantRow[]>(
       `SELECT m.organization_id,
               m.all_restaurants,
@@ -56,6 +56,7 @@ export class MembershipActorResolver implements ActorResolver {
           row.role_code === OWNER_ROLE_CODE ? PERMISSION_CODES : row.permissions,
         ),
       })),
+      user?.status === UserStatus.ACTIVE,
     );
   }
 }

@@ -5,9 +5,9 @@ import type { FindOptionsRelations } from 'typeorm';
 import type { TransactionContext } from '../../../../../common/domain/transaction-context.js';
 import { TypeOrmBaseRepository } from '../../../../../common/infrastructure/persistence/typeorm-base.repository.js';
 import { Attention } from '../../../../domain/entities/attention.entity.js';
-import { AttentionStatus } from '../../../../domain/enums/attention-status.enum.js';
 import { ActiveAttentionAlreadyExistsError } from '../../../../domain/exceptions/attention.errors.js';
 import {
+  AttentionFilter,
   AttentionRepository,
   DailyAttentionCounts,
   DatedAttentionCounts,
@@ -56,19 +56,47 @@ export class TypeOrmAttentionRepository
   }
 
   async findPage(
-    filter: { restaurantId?: string; status?: AttentionStatus },
+    filter: AttentionFilter,
     page: PageRequest,
   ): Promise<Page<Attention>> {
-    return this.findPageBy(
-      {
-        where: {
-          restaurantId: filter.restaurantId,
-          status: filter.status && { canonicalState: filter.status },
-        },
-        order: { openedAt: 'DESC' },
-      },
-      page,
-    );
+    const query = this.repository
+      .createQueryBuilder('attention')
+      .leftJoinAndSelect('attention.status', 'status')
+      .leftJoinAndSelect('attention.serviceType', 'serviceType');
+    if (filter.restaurantId) {
+      query.andWhere('attention.restaurant_id = :restaurantId', {
+        restaurantId: filter.restaurantId,
+      });
+    }
+    if (filter.status) {
+      query.andWhere('status.canonical_state = :status', {
+        status: filter.status,
+      });
+    }
+    if (filter.active) {
+      query.andWhere(
+        'attention.closed_at IS NULL AND attention.cancelled_at IS NULL',
+      );
+    }
+    const openedOn = '(attention.opened_at AT TIME ZONE :timeZone)::date';
+    if (filter.from) {
+      query.andWhere(`${openedOn} >= :from`, { from: filter.from });
+    }
+    if (filter.to) {
+      query.andWhere(`${openedOn} <= :to`, { to: filter.to });
+    }
+    const [rows, total] = await query
+      .setParameter('timeZone', filter.timeZone ?? 'UTC')
+      .orderBy('attention.openedAt', 'DESC')
+      .skip((page.page - 1) * page.limit)
+      .take(page.limit)
+      .getManyAndCount();
+    return {
+      items: rows.map((row) => this.toDomain(row)),
+      total,
+      page: page.page,
+      limit: page.limit,
+    };
   }
 
   async findPageByUser(

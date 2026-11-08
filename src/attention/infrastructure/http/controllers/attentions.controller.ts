@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseBoolPipe,
   ParseEnumPipe,
   ParseUUIDPipe,
   Patch,
@@ -37,10 +38,12 @@ import {
   AttentionBillResponseDto,
   AttentionDetailResponseDto,
   AttentionResponseDto,
+  AttentionWithItemsResponseDto,
   FulfillmentResponseDto,
   OrderResponseDto,
   TimelineEventResponseDto,
 } from '../dto/attention-responses.dto.js';
+import { ParseBusinessDatePipe } from '../../../../common/infrastructure/http/parse-business-date.pipe.js';
 import type { PageRequest } from '../../../../common/domain/pagination.js';
 import {
   CurrentUser,
@@ -90,23 +93,33 @@ export class AttentionsController {
 
   @Authorize(null, Scope.restaurant('query'))
   @Get()
-  @ApiOperation({ summary: 'Listar atenciones' })
-  @ApiQuery({ name: 'restaurantId', required: false })
+  @ApiOperation({
+    summary:
+      'Atenciones de la sede con sus platos (tablero, cocina, historial)',
+    description:
+      'De la más reciente a la más antigua. active=true: solo OPEN / BILL_REQUESTED (tablero en vivo). from / to: fecha comercial de apertura en la zona horaria de la sede (historial)',
+  })
+  @ApiQuery({ name: 'restaurantId', required: true })
   @ApiQuery({ name: 'status', required: false, enum: AttentionStatus })
-  @ApiPaginatedResponse(AttentionResponseDto)
+  @ApiQuery({ name: 'active', required: false, type: Boolean })
+  @ApiQuery({ name: 'from', required: false, example: '2026-11-01' })
+  @ApiQuery({ name: 'to', required: false, example: '2026-11-08' })
+  @ApiPaginatedResponse(AttentionWithItemsResponseDto)
   async findAll(
     @Pagination() page: PageRequest,
-    @Query('restaurantId', new ParseUUIDPipe({ optional: true }))
-    restaurantId?: string,
+    @Query('restaurantId', ParseUUIDPipe) restaurantId: string,
     @Query('status', new ParseEnumPipe(AttentionStatus, { optional: true }))
     status?: AttentionStatus,
-  ): Promise<PageResponse<AttentionResponseDto>> {
-    const attentions = await this.attentions.findPage(
-      { restaurantId, status },
+    @Query('active', new ParseBoolPipe({ optional: true })) active?: boolean,
+    @Query('from', new ParseBusinessDatePipe({ optional: true })) from?: string,
+    @Query('to', new ParseBusinessDatePipe({ optional: true })) to?: string,
+  ): Promise<PageResponse<AttentionWithItemsResponseDto>> {
+    const attentions = await this.attentions.findPageWithItems(
+      { restaurantId, status, active, from, to },
       page,
     );
-    return toPageResponse(attentions, (attention) =>
-      AttentionResponseDto.fromDomain(attention),
+    return toPageResponse(attentions, ({ attention, items }) =>
+      AttentionWithItemsResponseDto.fromAttention(attention, items),
     );
   }
 
@@ -129,19 +142,20 @@ export class AttentionsController {
   @ApiOperation({
     summary: 'Registrar una orden tomada por el mozo',
     description:
-      'Idempotente por requestId; si la cuenta estaba pedida vuelve a OPEN',
+      'Nace confirmada (CONFIRMED): el mozo ya la revisó, así que no pasa por la confirmación de las órdenes del comensal; sus platos quedan en SUBMITTED esperando a cocina. Queda a nombre del usuario de la sesión salvo submittedByUserId. Idempotente por requestId; si la cuenta estaba pedida vuelve a OPEN',
   })
   @ApiCreatedResponse({ type: OrderResponseDto })
   async submitOrder(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: WaiterOrderDto,
+    @CurrentUser() current: RequestUser,
   ): Promise<OrderResponseDto> {
     const { order, items } = await this.submission.submitOrder({
       attentionId: id,
       requestId: dto.requestId,
       source: OrderSource.WAITER,
       items: dto.items,
-      submittedByUserId: dto.submittedByUserId,
+      submittedByUserId: dto.submittedByUserId ?? current.id,
     });
     return OrderResponseDto.fromDomain(order, items);
   }
@@ -170,8 +184,8 @@ export class AttentionsController {
   async getBill(
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<AttentionBillResponseDto> {
-    const bill = await this.attentions.getBill(id);
-    return AttentionBillResponseDto.fromBill(bill);
+    const bill = await this.attentions.getAccount(id);
+    return AttentionBillResponseDto.fromAccount(bill);
   }
 
   @Authorize('attentions.manage', Scope.resource('attention'))
@@ -189,7 +203,11 @@ export class AttentionsController {
   @Authorize('attentions.manage', Scope.resource('attention'))
   @Post(':id/close')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Cerrar la atención (solo con saldo cero)' })
+  @ApiOperation({
+    summary: 'Cerrar la atención (solo con saldo cero)',
+    description:
+      'Si ya estaba cerrada la devuelve tal cual (200, sin cambios). Una cancelada no se cierra (422)',
+  })
   @ApiOkResponse({ type: AttentionResponseDto })
   async close(
     @Param('id', ParseUUIDPipe) id: string,

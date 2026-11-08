@@ -15,6 +15,17 @@ export interface DatedMethodTotals extends MethodTotals {
   businessDate: string;
 }
 
+/** A payment as an attention's bill lists it. */
+export interface PaymentSummary {
+  id: string;
+  paymentMethod: PaymentMethod;
+  amount: number;
+  /** Internal status code (PENDING, PAID...). */
+  status: string;
+  paidAt: Date | null;
+  createdAt: Date;
+}
+
 /** Read model over payments and refunds. */
 export interface PaymentLedgerRepository {
   /** Confirmed payments minus confirmed refunds of an attention. */
@@ -34,4 +45,10 @@ export interface PaymentLedgerRepository {
     to: string,
     timeZone: string,
   ): Promise<DatedMethodTotals[]>;
+  /** Every payment of the attention (any status), oldest first. */
+  paymentsOf(attentionId: string): Promise<PaymentSummary[]>;
+  /** Per product of the attention, what payments that count toward the balance cover. */
+  paidByItem(
+    attentionId: string,
+  ): Promise<{ orderItemId: string; paid: number }[]>;
 }

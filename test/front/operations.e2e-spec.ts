@@ -48,7 +48,7 @@ describe('Operations: floor plan, timeline and bulk status changes', () => {
     const opened = await http()
       .post('/api/v1/attentions')
       .send({
-        tableToken: table.qrToken,
+        qrToken: table.qrToken,
         requestId: randomUUID(),
         items: [
           { productId: lomo, quantity: 1 },
@@ -78,7 +78,7 @@ describe('Operations: floor plan, timeline and bulk status changes', () => {
       (candidate: { id: string }) => candidate.id === table.tableId,
     );
     expect(occupied.occupancy).toBe('OCCUPIED');
-    expect(occupied.attention).toMatchObject({
+    expect(occupied.activeAttention).toMatchObject({
       id: attentionId,
       total: 60,
       balance: 60,
@@ -86,15 +86,18 @@ describe('Operations: floor plan, timeline and bulk status changes', () => {
     const free = plan.tables.find(
       (candidate: { code: string }) => candidate.code === 'LIBRE',
     );
-    expect(free).toMatchObject({ occupancy: 'AVAILABLE', attention: null });
+    expect(free).toMatchObject({
+      occupancy: 'AVAILABLE',
+      activeAttention: null,
+    });
     expect(plan.kpis).toEqual({
       tables: 2,
       availableTables: 1,
       occupiedTables: 1,
-      occupiedSeats: 4,
+      occupiedCapacity: 4,
       activeAttentions: 1,
       billRequested: 0,
-      pendingAmount: 60,
+      balance: 60,
     });
   });
 
@@ -164,11 +167,11 @@ describe('Operations: floor plan, timeline and bulk status changes', () => {
     expect(types[1]).toBe('ORDER_SUBMITTED');
     expect(types.at(-1)).toBe('BILL_REQUESTED');
     const preparation = response.body.data.find(
-      (event: { toStatus: string }) => event.toStatus === 'IN_PREPARATION',
+      (event: { newStatus: string }) => event.newStatus === 'IN_PREPARATION',
     );
     expect(preparation).toMatchObject({
       orderItemId: items[0].id,
-      fromStatus: 'SUBMITTED',
+      previousStatus: 'SUBMITTED',
       userId: owner.userId,
     });
   });

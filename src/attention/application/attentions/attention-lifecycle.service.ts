@@ -60,11 +60,11 @@ export class AttentionLifecycleService {
         attention.restaurantId,
         tx,
       );
-      attention.close(
+      const changed = attention.close(
         bill.balance,
         statuses.defaultFor(AttentionStatus.CLOSED),
       );
-      return this.attentionRepository.save(attention, tx);
+      return changed ? this.attentionRepository.save(attention, tx) : attention;
     });
   }
 

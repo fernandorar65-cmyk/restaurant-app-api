@@ -22,7 +22,7 @@ import type {
 export interface FloorPlanTableView extends TableLayoutSnapshot {
   occupancy: TableOccupancy;
   /** The table's active attention with what it owes; null when free. */
-  attention: AttentionBill | null;
+  activeAttention: AttentionBill | null;
 }
 
 export interface FloorPlan {
@@ -79,7 +79,7 @@ export class FloorPlanService {
             table,
             summaries.find((summary) => summary.diningTableId === table.id),
           ),
-          attention: bill ?? null,
+          activeAttention: bill ?? null,
         };
       }),
       kpis: floorPlanKpis(layout.tables, summaries),

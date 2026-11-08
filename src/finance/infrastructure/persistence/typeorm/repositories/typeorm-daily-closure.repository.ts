@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { EntityManager, In, IsNull, Repository } from 'typeorm';
 import type { Page, PageRequest } from '../../../../../common/domain/pagination.js';
 import { withoutUndefined } from '../../../../../common/infrastructure/persistence/typeorm-base.repository.js';
 import { DailyClosure } from '../../../../domain/entities/daily-closure.entity.js';
@@ -29,20 +29,28 @@ export class TypeOrmDailyClosureRepository implements DailyClosureRepository {
     restaurantId: string,
     businessDate: string,
   ): Promise<DailyClosure | null> {
-    const found = await this.repository.findOne({ where: { restaurantId, businessDate } });
+    const found = await this.repository.findOne({
+      where: { restaurantId, businessDate, supersededAt: IsNull() },
+    });
     return found ? (await this.withTotals([found]))[0] : null;
   }
 
   async findPage(
-    filter: { restaurantId?: string; from?: string; to?: string },
+    filter: {
+      restaurantId?: string;
+      from?: string;
+      to?: string;
+      includeSuperseded?: boolean;
+    },
     page: PageRequest,
   ): Promise<Page<DailyClosure>> {
     const [rows, total] = await this.repository.findAndCount({
       where: withoutUndefined({
         restaurantId: filter.restaurantId,
         businessDate: dateRange(filter.from, filter.to),
+        supersededAt: filter.includeSuperseded ? undefined : IsNull(),
       }),
-      order: { businessDate: 'DESC' },
+      order: { businessDate: 'DESC', closedAt: 'DESC' },
       skip: (page.page - 1) * page.limit,
       take: page.limit,
     });
@@ -55,21 +63,43 @@ export class TypeOrmDailyClosureRepository implements DailyClosureRepository {
   }
 
   async insert(closure: DailyClosure): Promise<DailyClosure> {
-    await this.repository.manager.transaction(async (manager) => {
-      await manager.getRepository(DailyClosureOrmEntity).insert(
-        DailyClosureMapper.toPersistence(closure),
-      );
-      if (closure.paymentTotals.length > 0) {
-        await manager.getRepository(DailyClosurePaymentTotalOrmEntity).insert(
-          closure.paymentTotals.map((total) => ({
-            dailyClosureId: closure.id,
-            paymentMethod: total.method,
-            amount: total.amount,
-          })),
-        );
-      }
-    });
+    await this.repository.manager.transaction((manager) =>
+      this.insertWith(manager, closure),
+    );
     return (await this.findById(closure.id)) as DailyClosure;
+  }
+
+  async replace(
+    current: DailyClosure,
+    replacement: DailyClosure,
+  ): Promise<DailyClosure> {
+    await this.repository.manager.transaction(async (manager) => {
+      // First retire the current one: only one closure per date may be current.
+      await manager.getRepository(DailyClosureOrmEntity).update(current.id, {
+        supersededAt: current.supersededAt,
+        supersededByClosureId: current.supersededByClosureId,
+      });
+      await this.insertWith(manager, replacement);
+    });
+    return (await this.findById(replacement.id)) as DailyClosure;
+  }
+
+  private async insertWith(
+    manager: EntityManager,
+    closure: DailyClosure,
+  ): Promise<void> {
+    await manager
+      .getRepository(DailyClosureOrmEntity)
+      .insert(DailyClosureMapper.toPersistence(closure));
+    if (closure.paymentTotals.length > 0) {
+      await manager.getRepository(DailyClosurePaymentTotalOrmEntity).insert(
+        closure.paymentTotals.map((total) => ({
+          dailyClosureId: closure.id,
+          paymentMethod: total.method,
+          amount: total.amount,
+        })),
+      );
+    }
   }
 
   private async withTotals(rows: DailyClosureOrmEntity[]): Promise<DailyClosure[]> {

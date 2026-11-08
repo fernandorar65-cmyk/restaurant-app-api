@@ -1,4 +1,5 @@
 import { PaymentMethod } from '../../../common/domain/payment-method.enum.js';
+import { ValidationDomainError } from '../../../common/domain/domain-error.js';
 import { DailyClosure, type DailyFigures } from './daily-closure.entity.js';
 
 function figures(overrides: Partial<DailyFigures> = {}): DailyFigures {
@@ -109,5 +110,47 @@ describe('DailyClosure', () => {
       closure.paymentTotals.push({ method: PaymentMethod.PLIN, amount: 1 });
       expect(closure.paymentTotals).toHaveLength(2);
     });
+  });
+});
+
+describe('DailyClosure.replace', () => {
+  const replace = (current: DailyClosure, reason: string) =>
+    DailyClosure.replace(current, {
+      id: 'closure-2',
+      figures: figures({ grossSales: 1300.3 }),
+      actualCash: 380,
+      closedByUserId: 'manager-2',
+      reason,
+    });
+
+  it('closes the same date again and keeps the previous one as superseded', () => {
+    const current = close(figures(), 370.3);
+    const replacement = replace(
+      current,
+      '  Pago con tarjeta registrado tarde ',
+    );
+
+    expect(replacement).toMatchObject({
+      id: 'closure-2',
+      restaurantId: 'r1',
+      businessDate: '2026-10-31',
+      netSales: 1250.2,
+      actualCash: 380,
+      closedByUserId: 'manager-2',
+      replacementReason: 'Pago con tarjeta registrado tarde',
+      supersededAt: null,
+    });
+    expect(current.supersededAt).toBeInstanceOf(Date);
+    expect(current.supersededByClosureId).toBe('closure-2');
+    // The superseded figures are kept as they were.
+    expect(current.netSales).toBe(1200.2);
+  });
+
+  it('requires a reason and never replaces a superseded closure', () => {
+    const current = close(figures());
+    expect(() => replace(current, '   ')).toThrow(ValidationDomainError);
+    expect(current.supersededAt).toBeNull();
+    replace(current, 'Recuento de caja');
+    expect(() => replace(current, 'Otra vez')).toThrow(ValidationDomainError);
   });
 });

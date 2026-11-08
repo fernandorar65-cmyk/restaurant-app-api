@@ -34,7 +34,9 @@ export interface ExpenseRepository {
     from: string,
     to: string,
   ): Promise<DatedExpenseTotals[]>;
-  save(expense: Expense): Promise<Expense>;
+  save(expense: Expense, tx?: TransactionContext): Promise<Expense>;
+  /** REGISTERED (not voided) expenses per category; categories without any are absent. */
+  countByCategory(categoryIds: string[]): Promise<Map<string, number>>;
   /** Moves every expense of a category (voided ones too) to another; returns how many. */
   reassignCategory(
     fromCategoryId: string,

@@ -1,3 +1,4 @@
+import type { TransactionContext } from '../../../common/domain/transaction-context.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Employee } from '../../domain/entities/employee.entity.js';
@@ -5,6 +6,8 @@ import type { EmployeeDetails } from '../../domain/entities/employee.entity.js';
 import { EmployeeStatus } from '../../domain/enums/employee-status.enum.js';
 import {
   DuplicateEmployeeCodeError,
+  EmployeeFromAnotherOrganizationError,
+  EmployeeLinkedToAnotherUserError,
   EmployeeNotFoundError,
   UserAlreadyEmployeeError,
   UserReferenceNotFoundError,
@@ -94,6 +97,54 @@ export class EmployeesService {
           workArea: workArea && { id: workArea.id, name: workArea.name },
         };
       }),
+    );
+  }
+
+  /**
+   * Makes `employeeId` the user's employee record in the organization (null:
+   * none). One employee per user and one user per employee, so the user's
+   * previous employee is unlinked. Runs in the caller's transaction.
+   */
+  async linkUser(
+    organizationId: string,
+    userId: string,
+    employeeId: string | null,
+    tx?: TransactionContext,
+  ): Promise<void> {
+    const current = await this.employeeRepository.findByUser(organizationId, userId);
+    if ((current?.id ?? null) === employeeId) {
+      return;
+    }
+    const target = employeeId ? await this.findOne(employeeId) : null;
+    if (target && target.organizationId !== organizationId) {
+      throw new EmployeeFromAnotherOrganizationError();
+    }
+    if (target?.userId && target.userId !== userId) {
+      throw new EmployeeLinkedToAnotherUserError();
+    }
+    if (current) {
+      current.update({ userId: null });
+      await this.employeeRepository.save(current, tx);
+    }
+    if (target) {
+      target.update({ userId });
+      await this.employeeRepository.save(target, tx);
+    }
+  }
+
+  /** Employee id of each user in the organization (users without one are absent). */
+  async employeeIdsOf(
+    organizationId: string,
+    userIds: string[],
+  ): Promise<Map<string, string>> {
+    const found = await Promise.all(
+      userIds.map(async (userId) => [
+        userId,
+        (await this.employeeRepository.findByUser(organizationId, userId))?.id,
+      ] as const),
+    );
+    return new Map(
+      found.filter((entry): entry is readonly [string, string] => Boolean(entry[1])),
     );
   }
 

@@ -6,6 +6,9 @@ export class CustomerProfileMapper {
     return CustomerProfile.fromPersistence({
       userId: orm.userId,
       dietaryPreferences: orm.dietaryPreferences,
+      allergies: orm.allergies,
+      birthDate: orm.birthDate,
+      marketingOptIn: orm.marketingOptIn,
       createdAt: orm.createdAt,
       updatedAt: orm.updatedAt,
     });
@@ -18,6 +21,9 @@ export class CustomerProfileMapper {
     const orm = existing ?? new CustomerProfileOrmEntity();
     orm.userId = domain.userId;
     orm.dietaryPreferences = domain.dietaryPreferences;
+    orm.allergies = domain.allergies;
+    orm.birthDate = domain.birthDate;
+    orm.marketingOptIn = domain.marketingOptIn;
     return orm;
   }
 }

@@ -21,8 +21,10 @@ class CartValidationIssueDto {
   })
   code: CartValidationIssueCode;
 
-  @ApiPropertyOptional()
-  currentPrice?: number;
+  @ApiPropertyOptional({
+    description: 'Precio vigente (solo en PRICE_CHANGED)',
+  })
+  price?: number;
 }
 
 class CartValidationLineDto {
@@ -56,8 +58,11 @@ export class CartValidateResponseDto {
   })
   serviceIssues: CartServiceIssue[];
 
-  @ApiProperty({ type: [CartValidationLineDto] })
-  lines: CartValidationLineDto[];
+  @ApiProperty({
+    type: [CartValidationLineDto],
+    description: 'Productos válidos con nombre y precio del servidor',
+  })
+  items: CartValidationLineDto[];
 
   @ApiProperty()
   subtotal: number;
@@ -65,7 +70,7 @@ export class CartValidateResponseDto {
   @ApiProperty({
     description: 'Monto mínimo del tipo de servicio (0 = sin mínimo)',
   })
-  minimumAmount: number;
+  minimumOrderAmount: number;
 
   @ApiProperty({ description: 'Solo en DELIVERY' })
   deliveryFee: number;

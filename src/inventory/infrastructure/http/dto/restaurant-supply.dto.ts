@@ -1,6 +1,8 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsEnum,
   IsIn,
   IsNumber,
   IsOptional,
@@ -9,6 +11,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import type {
   MovementResult,
@@ -19,22 +22,50 @@ import {
   MANUAL_MOVEMENT_TYPES,
   MovementTypeCode,
 } from '../../../domain/enums/movement-type-code.enum.js';
+import { CreateSupplyDto } from './supply.dto.js';
+import { PaymentMethod } from '../../../../common/domain/payment-method.enum.js';
 import type { ManualMovementType } from '../../../domain/enums/movement-type-code.enum.js';
+
+/** A new master supply created while enabling it (its organization is the restaurant's). */
+export class NewSupplyDto extends OmitType(CreateSupplyDto, ['organizationId'] as const) {}
 
 export class EnableRestaurantSupplyDto {
   @ApiProperty({ description: 'Sede donde se habilita el insumo' })
   @IsUUID()
   restaurantId: string;
 
-  @ApiProperty({ description: 'Insumo maestro de la misma organización' })
+  @ApiPropertyOptional({
+    description: 'Insumo maestro existente de la misma organización (o supply para crear uno)',
+  })
+  @IsOptional()
   @IsUUID()
-  supplyId: string;
+  supplyId?: string;
+
+  @ApiPropertyOptional({
+    type: NewSupplyDto,
+    description: 'Insumo maestro nuevo: se crea en la organización y se habilita aquí en la misma transacción',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => NewSupplyDto)
+  supply?: NewSupplyDto;
 
   @ApiPropertyOptional({ example: 5, default: 0 })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0)
   minimumQuantity?: number;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'Distribuidora Lima',
+    description: 'Proveedor habitual en esta sede',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  supplier?: string | null;
 }
 
 export class ConfigureRestaurantSupplyDto {
@@ -43,6 +74,12 @@ export class ConfigureRestaurantSupplyDto {
   @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0)
   minimumQuantity?: number;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Proveedor habitual; null lo quita' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  supplier?: string | null;
 
   @ApiPropertyOptional({ description: 'false = desactivar en la sede, true = reactivar' })
   @IsOptional()
@@ -65,6 +102,17 @@ class MovementAuthorDto {
   idempotencyKey?: string | null;
 }
 
+export class PurchaseExpenseDto {
+  @ApiProperty({ description: 'Categoría de gasto de la organización (activa)' })
+  @IsUUID()
+  categoryId: string;
+
+  @ApiPropertyOptional({ enum: PaymentMethod, nullable: true })
+  @IsOptional()
+  @IsEnum(PaymentMethod)
+  paymentMethod?: PaymentMethod | null;
+}
+
 export class RegisterMovementDto extends MovementAuthorDto {
   @ApiProperty({ enum: MANUAL_MOVEMENT_TYPES })
   @IsIn(MANUAL_MOVEMENT_TYPES)
@@ -80,6 +128,27 @@ export class RegisterMovementDto extends MovementAuthorDto {
   @IsNumber({ maxDecimalPlaces: 4 })
   @Min(0)
   unitCost?: number | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'Mercado Mayorista',
+    description: 'Solo en compras: pasa a ser el proveedor habitual del insumo en la sede',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  supplier?: string | null;
+
+  @ApiPropertyOptional({
+    type: () => PurchaseExpenseDto,
+    description:
+      'Solo en compras con unitCost: registra el costo (cantidad × costo unitario) como gasto de la sede, con fecha de hoy y ligado al movimiento, en la misma transacción',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PurchaseExpenseDto)
+  registerExpense?: PurchaseExpenseDto;
 }
 
 export class CountDto extends MovementAuthorDto {
@@ -138,6 +207,9 @@ export class RestaurantSupplyResponseDto {
   @ApiProperty()
   averageUnitCost: number;
 
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Proveedor habitual en la sede' })
+  supplier: string | null;
+
   @ApiProperty({ description: 'Alerta: el saldo llegó o bajó del mínimo' })
   lowStock: boolean;
 
@@ -158,6 +230,7 @@ export class RestaurantSupplyResponseDto {
     dto.currentQuantity = restaurantSupply.currentQuantity;
     dto.minimumQuantity = restaurantSupply.minimumQuantity;
     dto.averageUnitCost = restaurantSupply.averageUnitCost;
+    dto.supplier = restaurantSupply.supplier;
     dto.lowStock = restaurantSupply.isLowStock;
     dto.isActive = restaurantSupply.isActive;
     dto.createdAt = restaurantSupply.createdAt;

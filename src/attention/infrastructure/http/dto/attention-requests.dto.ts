@@ -325,7 +325,7 @@ export class StartCustomerAttentionDto extends SubmitOrderDto {
   })
   @IsOptional()
   @IsString()
-  tableToken?: string;
+  qrToken?: string;
 
   @ApiPropertyOptional({ description: 'Requerido sin mesa ni serviceTypeId' })
   @IsOptional()

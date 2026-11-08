@@ -127,4 +127,21 @@ export class TypeOrmExpenseRepository
       cash: Money.parse(row.cash).amount,
     }));
   }
+
+  async countByCategory(categoryIds: string[]): Promise<Map<string, number>> {
+    if (categoryIds.length === 0) {
+      return new Map();
+    }
+    const rows = await this.repository
+      .createQueryBuilder('expense')
+      .select('expense.category_id', 'categoryId')
+      .addSelect('COUNT(*)', 'count')
+      .where('expense.category_id IN (:...categoryIds)', { categoryIds })
+      .andWhere('expense.status = :registered', {
+        registered: ExpenseStatus.REGISTERED,
+      })
+      .groupBy('expense.category_id')
+      .getRawMany<{ categoryId: string; count: string }>();
+    return new Map(rows.map((row) => [row.categoryId, Number(row.count)]));
+  }
 }

@@ -4,7 +4,10 @@ import type {
   StaffAccess,
   StaffProfile,
 } from '../../../../application/staff-profile/staff-profile.service.js';
+import type { AuthTokens } from '../../../../application/auth/auth.service.js';
+import type { User } from '../../../../domain/entities/user.entity.js';
 import { UserResponseDto } from '../users/user-response.dto.js';
+import { AuthResponseDto } from './auth-response.dto.js';
 
 class NamedRefDto {
   @ApiProperty()
@@ -112,5 +115,40 @@ export class StaffProfileResponseDto {
       StaffEmploymentResponseDto.from(employment),
     );
     return dto;
+  }
+}
+
+/** Staff login: the session plus what the portal needs to draw itself. */
+export class StaffLoginResponseDto extends AuthResponseDto {
+  @ApiProperty()
+  isPlatformAdmin: boolean;
+
+  @ApiProperty({
+    type: [StaffAccessResponseDto],
+    description: 'Membresías activas: rol, sedes y permisos por organización',
+  })
+  access: StaffAccessResponseDto[];
+
+  @ApiProperty({ type: [StaffEmploymentResponseDto] })
+  employments: StaffEmploymentResponseDto[];
+
+  static from(
+    user: User,
+    tokens: AuthTokens,
+    profile: StaffProfile,
+  ): StaffLoginResponseDto {
+    return Object.assign(
+      new StaffLoginResponseDto(),
+      AuthResponseDto.fromDomain(user, tokens),
+      {
+        isPlatformAdmin: profile.isPlatformAdmin,
+        access: profile.access.map((access) =>
+          StaffAccessResponseDto.from(access),
+        ),
+        employments: profile.employments.map((employment) =>
+          StaffEmploymentResponseDto.from(employment),
+        ),
+      },
+    );
   }
 }

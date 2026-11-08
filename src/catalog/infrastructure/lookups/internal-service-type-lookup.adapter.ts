@@ -35,7 +35,7 @@ export class InternalServiceTypeLookupAdapter implements ServiceTypeLookupPort {
       .map((serviceType) => ({
         code: serviceType.code,
         name: serviceType.name,
-        mode: serviceType.fulfillmentMode,
+        fulfillmentMode: serviceType.fulfillmentMode,
         minimumOrderAmount: serviceType.minimumOrderAmount,
         deliveryFee: serviceType.deliveryFee,
       }));

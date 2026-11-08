@@ -1,3 +1,4 @@
+import type { RoleWithAccess } from '../../../../application/roles/roles.service.js';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Role } from '../../../../domain/entities/role.entity.js';
 
@@ -41,5 +42,24 @@ export class RoleResponseDto {
     dto.createdAt = role.createdAt;
     dto.updatedAt = role.updatedAt;
     return dto;
+  }
+}
+
+export class RoleWithAccessResponseDto extends RoleResponseDto {
+  @ApiProperty({
+    type: [String],
+    description: 'Permisos efectivos (OWNER siempre tiene todos)',
+  })
+  permissions: string[];
+
+  @ApiProperty({ description: 'Usuarios con este rol (membresías activas)' })
+  memberCount: number;
+
+  static fromAccess(access: RoleWithAccess): RoleWithAccessResponseDto {
+    return Object.assign(
+      new RoleWithAccessResponseDto(),
+      RoleResponseDto.fromDomain(access.role),
+      { permissions: access.permissions, memberCount: access.memberCount },
+    );
   }
 }

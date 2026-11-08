@@ -28,7 +28,10 @@ import type { Bill } from '../../domain/services/bill.js';
 import { TENANT_LOOKUP } from '../../../common/application/ports/tenant-lookup.port.js';
 import type { TenantLookup } from '../../../common/application/ports/tenant-lookup.port.js';
 import { PAYMENT_LEDGER } from '../ports/payment-ledger.port.js';
-import type { PaymentLedgerPort } from '../ports/payment-ledger.port.js';
+import type {
+  BillPayment,
+  PaymentLedgerPort,
+} from '../ports/payment-ledger.port.js';
 import { requireAttention } from './require-attention.js';
 
 export interface AttentionDetail {
@@ -41,6 +44,13 @@ export interface AttentionDetail {
 
 export interface AttentionBill extends Bill {
   attention: Attention;
+}
+
+/** The bill with the payments made and what each product already has paid. */
+export interface AttentionAccount extends AttentionBill {
+  payments: BillPayment[];
+  /** Confirmed payments per product (products without payments are absent). */
+  paidByItem: Map<string, number>;
 }
 
 /** One entry of a diner's visit history. */
@@ -69,11 +79,38 @@ export class AttentionQueriesService {
     private readonly historyRepository: OrderItemStatusHistoryRepository,
   ) {}
 
-  findPage(
-    filter: { restaurantId?: string; status?: AttentionStatus },
+  /**
+   * Attentions of a restaurant with their items, most recent first (order
+   * board, kitchen, history). `from` / `to` are business dates of opening
+   * in the restaurant's time zone.
+   */
+  async findPageWithItems(
+    filter: {
+      restaurantId: string;
+      status?: AttentionStatus;
+      active?: boolean;
+      from?: string;
+      to?: string;
+    },
     page: PageRequest,
-  ): Promise<Page<Attention>> {
-    return this.attentionRepository.findPage(filter, page);
+  ): Promise<Page<{ attention: Attention; items: OrderItem[] }>> {
+    const restaurant = await this.restaurantLookup.findRestaurant(
+      filter.restaurantId,
+    );
+    const attentions = await this.attentionRepository.findPage(
+      { ...filter, timeZone: restaurant?.timeZone },
+      page,
+    );
+    const items = await this.itemRepository.findByAttentions(
+      attentions.items.map((attention) => attention.id),
+    );
+    return {
+      ...attentions,
+      items: attentions.items.map((attention) => ({
+        attention,
+        items: items.get(attention.id) ?? [],
+      })),
+    };
   }
 
   /** The user's visits (attentions they took part in) with what each one cost. */
@@ -144,6 +181,20 @@ export class AttentionQueriesService {
   /** Rejected and cancelled items are never charged. */
   async getBill(id: string): Promise<AttentionBill> {
     return this.billFor(await this.findOne(id));
+  }
+
+  /** The bill plus its payments and what is paid of each product (bill screens). */
+  async getAccount(id: string): Promise<AttentionAccount> {
+    const [bill, payments, paidByItem] = await Promise.all([
+      this.getBill(id),
+      this.paymentLedger.paymentsOf(id),
+      this.paymentLedger.paidByItem(id),
+    ]);
+    return {
+      ...bill,
+      payments,
+      paidByItem: new Map(paidByItem.map((row) => [row.orderItemId, row.paid])),
+    };
   }
 
   /**

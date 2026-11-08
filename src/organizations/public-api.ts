@@ -10,3 +10,4 @@ export { OrganizationCreated } from './domain/events/organization-created.event.
 export { RestaurantCreated } from './domain/events/restaurant-created.event.js';
 export { DiningTableNotFoundError } from './domain/exceptions/dining-table.errors.js';
 export { RestaurantNotFoundError } from './domain/exceptions/restaurant.errors.js';
+export { DiningTableWithdrawn } from './domain/events/dining-table-withdrawn.event.js';

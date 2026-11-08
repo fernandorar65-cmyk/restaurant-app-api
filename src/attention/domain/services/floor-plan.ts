@@ -27,12 +27,12 @@ export interface FloorPlanKpis {
   availableTables: number;
   occupiedTables: number;
   /** Seats of the occupied tables (their capacity). */
-  occupiedSeats: number;
+  occupiedCapacity: number;
   /** Active attentions, pickup and delivery included. */
   activeAttentions: number;
   billRequested: number;
   /** Still to be collected from the active attentions. */
-  pendingAmount: number;
+  balance: number;
 }
 
 /**
@@ -67,7 +67,7 @@ export function floorPlanKpis(
     availableTables: operational.filter((table) => !byTable.has(table.id))
       .length,
     occupiedTables: occupied.length,
-    occupiedSeats: occupied.reduce(
+    occupiedCapacity: occupied.reduce(
       (seats, table) => seats + (table.capacity ?? 0),
       0,
     ),
@@ -75,7 +75,7 @@ export function floorPlanKpis(
     billRequested: attentions.filter(
       (attention) => attention.status === AttentionStatus.BILL_REQUESTED,
     ).length,
-    pendingAmount: Money.sum(
+    balance: Money.sum(
       attentions.map((attention) => Money.of(Math.max(attention.balance, 0))),
     ).amount,
   };

@@ -95,8 +95,54 @@ export class DailyClosuresService {
     );
   }
 
+  /**
+   * Closes the date, or closes it again when it already was: the figures
+   * are recomputed, the previous closure stays as superseded history and
+   * `reason` is mandatory.
+   */
+  async closeOrReplace(
+    input: {
+      restaurantId: string;
+      businessDate: string;
+      actualCash?: number | null;
+      notes?: string | null;
+      reason?: string | null;
+    },
+    closedByUserId: string,
+  ): Promise<{ closure: DailyClosure; replaced: boolean }> {
+    const { date, timeZone } = await this.resolveDate(
+      input.restaurantId,
+      input.businessDate,
+    );
+    const current = await this.closureRepository.findByDate(
+      input.restaurantId,
+      date.value,
+    );
+    if (!current) {
+      return { closure: await this.close(input, closedByUserId), replaced: false };
+    }
+    const figures = await this.gatherFigures(input.restaurantId, date, timeZone);
+    const replacement = DailyClosure.replace(current, {
+      id: randomUUID(),
+      figures,
+      actualCash: input.actualCash,
+      notes: input.notes,
+      closedByUserId,
+      reason: input.reason ?? '',
+    });
+    return {
+      closure: await this.closureRepository.replace(current, replacement),
+      replaced: true,
+    };
+  }
+
   findPage(
-    filter: { restaurantId?: string; from?: string; to?: string },
+    filter: {
+      restaurantId?: string;
+      from?: string;
+      to?: string;
+      includeSuperseded?: boolean;
+    },
     page: PageRequest,
   ): Promise<Page<DailyClosure>> {
     return this.closureRepository.findPage(filter, page);

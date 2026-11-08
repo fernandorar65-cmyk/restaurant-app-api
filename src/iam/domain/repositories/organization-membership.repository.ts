@@ -25,4 +25,6 @@ export interface OrganizationMembershipRepository {
     tx?: TransactionContext,
   ): Promise<OrganizationMembership>;
   delete(id: string): Promise<boolean>;
+  /** ACTIVE memberships per role; roles nobody has are absent. */
+  countByRoles(roleIds: string[]): Promise<Map<string, number>>;
 }

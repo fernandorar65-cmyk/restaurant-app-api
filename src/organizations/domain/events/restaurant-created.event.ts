@@ -13,5 +13,7 @@ export class RestaurantCreated implements DomainEvent {
   constructor(
     readonly restaurantId: string,
     readonly organizationId: string,
+    /** Staff member who created it from the portal (null in system flows). */
+    readonly createdByUserId: string | null = null,
   ) {}
 }

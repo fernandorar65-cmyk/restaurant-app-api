@@ -196,3 +196,11 @@ export class OrderItemHasPaymentsError extends BusinessRuleDomainError {
     );
   }
 }
+
+export class TableHasActiveAttentionError extends BusinessRuleDomainError {
+  constructor() {
+    super(
+      'La mesa tiene una atención activa: ciérrala o cancélala antes de retirarla',
+    );
+  }
+}

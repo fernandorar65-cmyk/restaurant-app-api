@@ -52,6 +52,8 @@ export class Actor {
     readonly userId: string,
     readonly isPlatformAdmin: boolean,
     readonly grants: readonly AccessGrant[],
+    /** False once the account is blocked or deactivated, even with a valid token. */
+    readonly isActive = true,
   ) {}
 
   get organizationIds(): string[] {
@@ -61,6 +63,23 @@ export class Actor {
   /** Belongs to the organization and, when given, may work at the restaurant. */
   canAccess(scope: TenantScope): boolean {
     return this.isPlatformAdmin || this.grantsFor(scope).length > 0;
+  }
+
+  /**
+   * Restaurants of the organization the actor may work at: 'all', or the
+   * listed ids (empty when they don't belong to the organization).
+   */
+  restaurantsIn(organizationId: string): 'all' | string[] {
+    if (this.isPlatformAdmin) {
+      return 'all';
+    }
+    const grants = this.grants.filter(
+      (grant) => grant.organizationId === organizationId,
+    );
+    if (grants.some((grant) => grant.allRestaurants)) {
+      return 'all';
+    }
+    return [...new Set(grants.flatMap((grant) => grant.restaurantIds))];
   }
 
   /** `permission` null means membership is enough (non-sensitive reads). */
@@ -98,6 +117,13 @@ export class AccessDeniedError extends ForbiddenDomainError {
 export class TenantScopeRequiredError extends ValidationDomainError {
   constructor(fields: string[]) {
     super(`Indica ${fields.join(' u ')} para acotar la consulta`);
+  }
+}
+
+/** Same code as the login's rejection, so the client handles both alike. */
+export class AccountNotActiveError extends ForbiddenDomainError {
+  constructor() {
+    super('La cuenta está inactiva o bloqueada', 'ACCOUNT_DISABLED');
   }
 }
 

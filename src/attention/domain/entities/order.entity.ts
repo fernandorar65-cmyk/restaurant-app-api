@@ -247,6 +247,14 @@ export class Order {
     this.pendingHistory.push(history);
   }
 
+  /**
+   * A diner's order waits for staff to confirm it; one taken by the staff
+   * was already checked by them, so it is confirmed as it is submitted.
+   */
+  get confirmsOnSubmit(): boolean {
+    return this.props.source === OrderSource.WAITER;
+  }
+
   confirm(statuses: StatusCatalog<OrderStatus>): void {
     if (this.status !== OrderStatus.SUBMITTED) {
       throw new OrderNotSubmittedError();

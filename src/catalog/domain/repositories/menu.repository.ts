@@ -1,3 +1,4 @@
+import type { TransactionContext } from '../../../common/domain/transaction-context.js';
 import { Menu } from '../entities/menu.entity.js';
 import type { Page, PageRequest } from '../../../common/domain/pagination.js';
 
@@ -12,6 +13,6 @@ export interface MenuRepository {
     filter: { restaurantId?: string },
     page: PageRequest,
   ): Promise<Page<Menu>>;
-  save(menu: Menu): Promise<Menu>;
+  save(menu: Menu, tx?: TransactionContext): Promise<Menu>;
   delete(id: string): Promise<boolean>;
 }

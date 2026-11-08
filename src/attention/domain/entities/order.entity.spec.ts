@@ -301,3 +301,38 @@ describe('Order', () => {
     expect(attention.isActive).toBe(true);
   });
 });
+
+describe('Order.confirmsOnSubmit', () => {
+  const submitFrom = (source: OrderSource) =>
+    Order.submit({
+      id: `order-${source}`,
+      attentionId: 'attention-1',
+      requestId: `request-${source}`,
+      source,
+      status: orderStatuses.initial(),
+      lines: [
+        {
+          itemId: `item-${source}`,
+          historyId: nextId(),
+          productId: 'product-1',
+          productName: 'Plato',
+          unitPrice: 10,
+          quantity: 1,
+        },
+      ],
+    });
+
+  it("confirms the staff's orders right away, never the diner's", () => {
+    expect(submitFrom(OrderSource.WAITER).confirmsOnSubmit).toBe(true);
+    expect(submitFrom(OrderSource.CUSTOMER).confirmsOnSubmit).toBe(false);
+  });
+
+  it('keeps the items waiting for the kitchen once confirmed', () => {
+    const order = submitFrom(OrderSource.WAITER);
+    order.confirm(orderStatuses);
+    expect(order.status).toBe(OrderStatus.CONFIRMED);
+    expect(order.items.map((item) => item.currentStatus)).toEqual([
+      OrderStatus.SUBMITTED,
+    ]);
+  });
+});

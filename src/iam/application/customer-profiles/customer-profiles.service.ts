@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { CustomerProfile } from '../../domain/entities/customer-profile.entity.js';
+import type { CustomerPreferences } from '../../domain/entities/customer-profile.entity.js';
 import { CUSTOMER_PROFILE_REPOSITORY } from '../../domain/repositories/customer-profile.repository.js';
 import type { CustomerProfileRepository } from '../../domain/repositories/customer-profile.repository.js';
 import { UsersService } from '../users/users.service.js';
@@ -27,12 +28,10 @@ export class CustomerProfilesService {
 
   async update(
     userId: string,
-    input: { dietaryPreferences?: string | null },
+    input: CustomerPreferences,
   ): Promise<CustomerProfile> {
     const profile = await this.findOrCreate(userId);
-    if (input.dietaryPreferences !== undefined) {
-      profile.changeDietaryPreferences(input.dietaryPreferences);
-    }
+    profile.update(input);
     return this.profileRepository.save(profile);
   }
 }

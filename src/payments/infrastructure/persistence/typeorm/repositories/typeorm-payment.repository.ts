@@ -7,10 +7,7 @@ import type {
 } from '../../../../../common/domain/pagination.js';
 import type { TransactionContext } from '../../../../../common/domain/transaction-context.js';
 import { Money } from '../../../../../common/domain/value-objects/money.js';
-import {
-  transactionalRepository,
-  withoutUndefined,
-} from '../../../../../common/infrastructure/persistence/typeorm-base.repository.js';
+import { transactionalRepository } from '../../../../../common/infrastructure/persistence/typeorm-base.repository.js';
 import { TypeOrmTransactionContext } from '../../../../../common/infrastructure/persistence/typeorm-transaction-runner.js';
 import { Payment } from '../../../../domain/entities/payment.entity.js';
 import { AllocationConcept } from '../../../../domain/enums/allocation-concept.enum.js';
@@ -88,17 +85,37 @@ export class TypeOrmPaymentRepository implements PaymentRepository {
     filter: PaymentFilter,
     page: PageRequest,
   ): Promise<Page<Payment>> {
-    const [rows, total] = await this.payments.findAndCount({
-      where: withoutUndefined({
+    const query = this.payments
+      .createQueryBuilder('payment')
+      .innerJoinAndSelect('payment.status', 'status')
+      .leftJoinAndSelect('payment.allocations', 'allocations');
+    if (filter.attentionId) {
+      query.andWhere('payment.attention_id = :attentionId', {
         attentionId: filter.attentionId,
+      });
+    }
+    if (filter.restaurantId) {
+      query.andWhere('payment.restaurant_id = :restaurantId', {
         restaurantId: filter.restaurantId,
-        status: filter.status ? { code: filter.status } : undefined,
-      }),
-      relations: WITH_ALLOCATIONS,
-      order: { createdAt: 'DESC' },
-      skip: (page.page - 1) * page.limit,
-      take: page.limit,
-    });
+      });
+    }
+    if (filter.status) {
+      query.andWhere('status.code = :status', { status: filter.status });
+    }
+    const day =
+      '(COALESCE(payment.paid_at, payment.created_at) AT TIME ZONE :timeZone)::date';
+    if (filter.from) {
+      query.andWhere(`${day} >= :from`, { from: filter.from });
+    }
+    if (filter.to) {
+      query.andWhere(`${day} <= :to`, { to: filter.to });
+    }
+    const [rows, total] = await query
+      .setParameter('timeZone', filter.timeZone ?? 'UTC')
+      .orderBy('payment.createdAt', 'DESC')
+      .skip((page.page - 1) * page.limit)
+      .take(page.limit)
+      .getManyAndCount();
     return {
       items: rows.map((row) => PaymentMapper.toDomain(row)),
       total,

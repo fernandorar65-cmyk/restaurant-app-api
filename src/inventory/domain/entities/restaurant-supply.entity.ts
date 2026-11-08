@@ -19,9 +19,17 @@ export interface RestaurantSupplyProps {
   currentQuantity: number;
   minimumQuantity: number;
   averageUnitCost: number;
+  /** Usual supplier at this restaurant (each restaurant may buy elsewhere). */
+  supplier: string | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface RestaurantSupplySettings {
+  minimumQuantity?: number;
+  supplier?: string | null;
+  isActive?: boolean;
 }
 
 /** Who registers a movement and why; shared by every kind of movement. */
@@ -44,12 +52,9 @@ const COST_DECIMALS = 10000; // NUMERIC(14,4)
 export class RestaurantSupply {
   private constructor(private props: RestaurantSupplyProps) {}
 
-  static enable(params: {
-    id: string;
-    restaurantId: string;
-    supplyId: string;
-    minimumQuantity?: number;
-  }): RestaurantSupply {
+  static enable(
+    params: { id: string; restaurantId: string; supplyId: string } & RestaurantSupplySettings,
+  ): RestaurantSupply {
     const now = new Date();
     const restaurantSupply = new RestaurantSupply({
       id: params.id,
@@ -58,6 +63,7 @@ export class RestaurantSupply {
       currentQuantity: 0,
       minimumQuantity: 0,
       averageUnitCost: 0,
+      supplier: null,
       isActive: true,
       createdAt: now,
       updatedAt: now,
@@ -71,12 +77,19 @@ export class RestaurantSupply {
   }
 
   /** Settings only; the stock is never part of a configuration change. */
-  configure(params: { minimumQuantity?: number; isActive?: boolean }): void {
+  configure(params: RestaurantSupplySettings): void {
     if (params.minimumQuantity !== undefined) {
       if (params.minimumQuantity < 0) {
         throw new ValidationDomainError('El stock mínimo no puede ser negativo');
       }
       this.props.minimumQuantity = round(params.minimumQuantity, QUANTITY_DECIMALS);
+    }
+    if (params.supplier !== undefined) {
+      const supplier = params.supplier?.trim() ?? '';
+      if (supplier.length > 150) {
+        throw new ValidationDomainError('El proveedor puede tener hasta 150 caracteres');
+      }
+      this.props.supplier = supplier || null;
     }
     if (params.isActive !== undefined) {
       this.props.isActive = params.isActive;
@@ -209,6 +222,9 @@ export class RestaurantSupply {
   }
   get averageUnitCost(): number {
     return this.props.averageUnitCost;
+  }
+  get supplier(): string | null {
+    return this.props.supplier;
   }
   get isActive(): boolean {
     return this.props.isActive;

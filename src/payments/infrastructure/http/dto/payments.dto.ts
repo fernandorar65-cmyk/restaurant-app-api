@@ -80,7 +80,7 @@ export class RegisterPaymentDto {
 
   @ApiProperty({ enum: PaymentMethod })
   @IsEnum(PaymentMethod)
-  method: PaymentMethod;
+  paymentMethod: PaymentMethod;
 
   @ApiProperty({
     enum: AllocationMode,
@@ -88,7 +88,7 @@ export class RegisterPaymentDto {
       'FULL: todo el saldo. AMOUNT: un monto libre (se reparte automáticamente). ITEMS: productos y montos elegidos',
   })
   @IsEnum(AllocationMode)
-  mode: AllocationMode;
+  allocationMode: AllocationMode;
 
   @ApiPropertyOptional({ example: 45, description: 'Solo para AMOUNT' })
   @IsOptional()
@@ -209,10 +209,10 @@ export class PaymentResponseDto {
   status: PaymentStatusCode;
 
   @ApiProperty({ enum: PaymentMethod })
-  method: PaymentMethod;
+  paymentMethod: PaymentMethod;
 
   @ApiProperty({ enum: AllocationMode })
-  mode: AllocationMode;
+  allocationMode: AllocationMode;
 
   @ApiProperty()
   amount: number;
@@ -241,8 +241,12 @@ export class PaymentResponseDto {
   @ApiPropertyOptional({ type: Date, nullable: true })
   paidAt: Date | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
-  registeredByUserId: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Usuario que registró el pago',
+  })
+  createdByUserId: string | null;
 
   @ApiProperty({ type: [AllocationResponseDto] })
   allocations: AllocationResponseDto[];
@@ -259,8 +263,8 @@ export class PaymentResponseDto {
     dto.attentionId = payment.attentionId;
     dto.restaurantId = payment.restaurantId;
     dto.status = payment.status;
-    dto.method = payment.method;
-    dto.mode = payment.mode;
+    dto.paymentMethod = payment.method;
+    dto.allocationMode = payment.mode;
     dto.amount = payment.amount;
     dto.currencyCode = payment.currencyCode;
     dto.payerUserId = payment.payerUserId;
@@ -270,7 +274,7 @@ export class PaymentResponseDto {
     dto.requestId = payment.requestId;
     dto.notes = payment.notes;
     dto.paidAt = payment.paidAt;
-    dto.registeredByUserId = payment.registeredByUserId;
+    dto.createdByUserId = payment.registeredByUserId;
     dto.allocations = payment.allocations.map((allocation) =>
       AllocationResponseDto.fromDomain(allocation),
     );
@@ -301,11 +305,16 @@ export class ChargeLineBalanceDto {
   })
   reserved: number;
 
-  @ApiProperty()
-  outstanding: number;
+  @ApiProperty({
+    description: 'Pendiente de pago (total - pagado - reservado)',
+  })
+  balance: number;
 
   static from(line: ChargeLineBalance): ChargeLineBalanceDto {
-    return Object.assign(new ChargeLineBalanceDto(), line);
+    const { outstanding, ...rest } = line;
+    return Object.assign(new ChargeLineBalanceDto(), rest, {
+      balance: outstanding,
+    });
   }
 }
 
@@ -325,15 +334,23 @@ export class AttentionBalanceDto {
   @ApiProperty()
   reserved: number;
 
-  @ApiProperty()
-  outstanding: number;
+  @ApiProperty({
+    description: 'Pendiente de pago (total - pagado - reservado)',
+  })
+  balance: number;
 
   @ApiProperty({ type: [ChargeLineBalanceDto] })
   lines: ChargeLineBalanceDto[];
 
-  static from(balance: AttentionBalance): AttentionBalanceDto {
-    const dto = Object.assign(new AttentionBalanceDto(), balance);
-    dto.lines = balance.lines.map((line) => ChargeLineBalanceDto.from(line));
+  static from(summary: AttentionBalance): AttentionBalanceDto {
+    const dto = new AttentionBalanceDto();
+    dto.attentionId = summary.attentionId;
+    dto.currencyCode = summary.currencyCode;
+    dto.total = summary.total;
+    dto.paid = summary.paid;
+    dto.reserved = summary.reserved;
+    dto.balance = summary.outstanding;
+    dto.lines = summary.lines.map((line) => ChargeLineBalanceDto.from(line));
     return dto;
   }
 }

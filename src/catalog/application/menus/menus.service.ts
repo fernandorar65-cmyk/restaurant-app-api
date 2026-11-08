@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Menu } from '../../domain/entities/menu.entity.js';
 import type { MenuDetails } from '../../domain/entities/menu.entity.js';
 import { MenuProduct } from '../../domain/entities/menu-product.entity.js';
+import type { Product } from '../../domain/entities/product.entity.js';
 import { MenuStatus } from '../../domain/enums/menu-status.enum.js';
 import {
   CrossRestaurantReferenceError,
@@ -82,11 +83,29 @@ export class MenusService {
     return menu;
   }
 
+  /**
+   * A restaurant has a single active menu: activating one deactivates the
+   * one that was active, in the same transaction.
+   */
   async update(id: string, input: UpdateMenuInput): Promise<Menu> {
     const menu = await this.findOne(id);
+    const activating =
+      input.status === MenuStatus.ACTIVE && menu.status !== MenuStatus.ACTIVE;
     menu.update(input);
     await this.assertNameIsFree(menu);
-    return this.menuRepository.save(menu);
+    if (!activating) {
+      return this.menuRepository.save(menu);
+    }
+    const others = (
+      await this.menuRepository.findByRestaurant(menu.restaurantId)
+    ).filter((other) => other.id !== menu.id && other.status === MenuStatus.ACTIVE);
+    return this.transactionRunner.run(async (tx) => {
+      for (const other of others) {
+        other.update({ status: MenuStatus.INACTIVE });
+        await this.menuRepository.save(other, tx);
+      }
+      return this.menuRepository.save(menu, tx);
+    });
   }
 
   /**
@@ -99,9 +118,23 @@ export class MenusService {
     await this.menuRepository.save(menu);
   }
 
-  async listProducts(menuId: string): Promise<MenuProduct[]> {
+  /** Each entry with its product (inactive ones included), in menu order. */
+  async listProducts(
+    menuId: string,
+  ): Promise<{ menuProduct: MenuProduct; product: Product }[]> {
     await this.findOne(menuId);
-    return this.menuProductRepository.findByMenu(menuId);
+    const entries = await this.menuProductRepository.findByMenu(menuId);
+    const products = new Map(
+      (
+        await this.productsService.findByIds(
+          entries.map((entry) => entry.productId),
+        )
+      ).map((product) => [product.id, product]),
+    );
+    return entries.flatMap((menuProduct) => {
+      const product = products.get(menuProduct.productId);
+      return product ? [{ menuProduct, product }] : [];
+    });
   }
 
   /** Menu and product must belong to the same restaurant. */

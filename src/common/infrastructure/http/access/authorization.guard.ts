@@ -12,6 +12,7 @@ import { TENANT_LOOKUP } from '../../../application/ports/tenant-lookup.port.js'
 import type { TenantLookup } from '../../../application/ports/tenant-lookup.port.js';
 import {
   AccessDeniedError,
+  AccountNotActiveError,
   MissingAccessPolicyError,
   TenantScopeRequiredError,
   type Actor,
@@ -63,6 +64,10 @@ export class AuthorizationGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<AccessRequest>();
     // AuthGuard already rejected requests without a valid session.
     const actor = await this.actors.resolve((request.user as RequestUser).id);
+    // The access token outlives a block: check the account on every request.
+    if (!actor.isActive) {
+      throw new AccountNotActiveError();
+    }
     request.actor = actor;
     if (policy.type === 'authenticated' || actor.isPlatformAdmin) {
       return true;

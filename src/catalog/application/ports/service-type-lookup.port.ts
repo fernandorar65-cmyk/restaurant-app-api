@@ -11,7 +11,7 @@ export interface ServiceTypeSnapshot {
 export interface ServiceOffer extends ServiceTypeSnapshot {
   code: string;
   name: string;
-  mode: ServiceMode;
+  fulfillmentMode: ServiceMode;
 }
 
 /** Catalog's view of the restaurant's service types (attention context). */

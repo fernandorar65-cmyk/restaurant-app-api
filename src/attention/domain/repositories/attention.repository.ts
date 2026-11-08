@@ -15,6 +15,18 @@ export interface DatedAttentionCounts extends DailyAttentionCounts {
   businessDate: string;
 }
 
+export interface AttentionFilter {
+  restaurantId?: string;
+  /** Canonical status. */
+  status?: AttentionStatus;
+  /** Only OPEN / BILL_REQUESTED. */
+  active?: boolean;
+  /** Business dates of opening, inclusive, in `timeZone`. */
+  from?: string;
+  to?: string;
+  timeZone?: string;
+}
+
 export interface AttentionRepository {
   findById(id: string, tx?: TransactionContext): Promise<Attention | null>;
   /**
@@ -41,13 +53,8 @@ export interface AttentionRepository {
     diningTableId: string,
     tx?: TransactionContext,
   ): Promise<Attention | null>;
-  findPage(
-    filter: {
-    restaurantId?: string;
-    status?: AttentionStatus;
-  },
-    page: PageRequest,
-  ): Promise<Page<Attention>>;
+  /** Most recent first. */
+  findPage(filter: AttentionFilter, page: PageRequest): Promise<Page<Attention>>;
   /**
    * Attentions the user took part in (as its customer or as a participant),
    * most recent first.

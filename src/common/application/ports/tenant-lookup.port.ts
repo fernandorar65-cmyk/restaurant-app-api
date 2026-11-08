@@ -20,4 +20,6 @@ export interface TenantLookup {
   organizationExists(organizationId: string): Promise<boolean>;
   findRestaurant(restaurantId: string): Promise<TenantRestaurant | null>;
   findRestaurantBySlug(slug: string): Promise<TenantRestaurant | null>;
+  /** Every restaurant of the organization (any status), by name. */
+  findRestaurantsOf(organizationId: string): Promise<TenantRestaurant[]>;
 }

@@ -19,9 +19,12 @@ export class InternalTableQrLookupAdapter implements TableQrLookupPort {
       restaurantId: resolved.restaurant.id,
       restaurantSlug: resolved.restaurant.slug,
       restaurantName: resolved.restaurant.name,
+      restaurantIsActive: resolved.restaurant.isActive,
       tableId: resolved.table.id,
       tableCode: resolved.table.code,
       tableName: resolved.table.name,
+      tableCapacity: resolved.table.capacity,
+      floorId: resolved.table.floorId,
     };
   }
 }

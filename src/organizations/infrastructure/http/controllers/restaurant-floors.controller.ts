@@ -94,8 +94,15 @@ export class RestaurantFloorsController {
   @Authorize('restaurants.manage', Scope.resource('restaurant-floor'))
   @Delete(':id')
   @ApiOperation({
-    summary: 'Desactivar un piso (si no tiene mesas) (baja lógica)',
-    description: 'No se borra: queda inactivo para conservar el historial',
+    summary:
+      'Desactivar un piso (baja lógica), moviendo sus mesas si hace falta',
+    description:
+      'No se borra: queda inactivo para conservar el historial. Con mesas operativas exige moveTablesTo (otro piso activo de la misma sede): todas sus mesas pasan a ese piso en la misma transacción. Sin moveTablesTo y con mesas operativas → 422 FLOOR_HAS_TABLES',
+  })
+  @ApiQuery({
+    name: 'moveTablesTo',
+    required: false,
+    description: 'Piso que recibe las mesas',
   })
   @ApiOkResponse({
     type: IdResponseDto,
@@ -104,8 +111,10 @@ export class RestaurantFloorsController {
   @ApiNotFoundResponse({ description: 'Piso no encontrado' })
   async deactivate(
     @Param('id', ParseUUIDPipe) id: string,
+    @Query('moveTablesTo', new ParseUUIDPipe({ optional: true }))
+    moveTablesTo?: string,
   ): Promise<{ id: string }> {
-    await this.floorsService.deactivate(id);
+    await this.floorsService.deactivate(id, moveTablesTo);
     return { id };
   }
 }

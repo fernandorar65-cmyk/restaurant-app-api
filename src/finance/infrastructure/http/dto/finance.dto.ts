@@ -84,6 +84,22 @@ export class ExpenseCategoryResponseDto {
 
 // ---------- expenses ----------
 
+export class ExpenseCategoryWithCountDto extends ExpenseCategoryResponseDto {
+  @ApiProperty({ description: 'Gastos vigentes (no anulados) de la categoría' })
+  expenseCount: number;
+
+  static fromCategory(
+    category: ExpenseCategory,
+    expenseCount: number,
+  ): ExpenseCategoryWithCountDto {
+    return Object.assign(
+      new ExpenseCategoryWithCountDto(),
+      ExpenseCategoryResponseDto.fromDomain(category),
+      { expenseCount },
+    );
+  }
+}
+
 export class RegisterExpenseDto {
   @ApiProperty({ example: '424590bf-8d98-41c3-8ab9-e50440292401' })
   @IsUUID()
@@ -146,8 +162,12 @@ export class ExpenseResponseDto {
   @ApiPropertyOptional({ enum: PaymentMethod, nullable: true })
   paymentMethod: PaymentMethod | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
-  registeredByUserId: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Usuario que registró el gasto',
+  })
+  createdByUserId: string | null;
 
   @ApiProperty({ enum: ExpenseStatus })
   status: ExpenseStatus;
@@ -165,7 +185,7 @@ export class ExpenseResponseDto {
     dto.amount = expense.amount;
     dto.expenseDate = expense.expenseDate;
     dto.paymentMethod = expense.paymentMethod;
-    dto.registeredByUserId = expense.registeredByUserId;
+    dto.createdByUserId = expense.registeredByUserId;
     dto.status = expense.status;
     dto.createdAt = expense.createdAt;
     return dto;
@@ -199,12 +219,35 @@ export class CloseDayDto {
   notes?: string | null;
 }
 
+export class CloseOrReplaceDayDto extends CloseDayDto {
+  @ApiPropertyOptional({
+    type: String,
+    example: 'Se registró tarde un pago con tarjeta',
+    description: 'Obligatorio si la fecha ya estaba cerrada (reemplazo)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string | null;
+}
+
 export class PaymentMethodTotalDto {
   @ApiProperty({ enum: PaymentMethod })
-  method: PaymentMethod;
+  paymentMethod: PaymentMethod;
 
   @ApiProperty({ description: 'Neto cobrado (pagos - reembolsos)' })
   amount: number;
+
+  static fromTotals(
+    totals: { method: PaymentMethod; amount: number }[],
+  ): PaymentMethodTotalDto[] {
+    return totals.map((total) =>
+      Object.assign(new PaymentMethodTotalDto(), {
+        paymentMethod: total.method,
+        amount: total.amount,
+      }),
+    );
+  }
 }
 
 export class ClosurePreviewResponseDto {
@@ -240,8 +283,8 @@ export class ClosurePreviewResponseDto {
   })
   expectedCash: number;
 
-  @ApiProperty({ type: [PaymentMethodTotalDto] })
-  paymentTotals: PaymentMethodTotalDto[];
+  @ApiProperty({ type: [PaymentMethodTotalDto], description: 'Neto cobrado por método de pago' })
+  byMethod: PaymentMethodTotalDto[];
 
   @ApiProperty({ description: 'Ya existe un cierre para esa fecha' })
   alreadyClosed: boolean;
@@ -258,7 +301,7 @@ export class ClosurePreviewResponseDto {
     dto.netSales = preview.netSales;
     dto.expenseAmount = preview.expenseAmount;
     dto.expectedCash = preview.expectedCash;
-    dto.paymentTotals = preview.paymentTotals;
+    dto.byMethod = PaymentMethodTotalDto.fromTotals(preview.paymentTotals);
     dto.alreadyClosed = preview.alreadyClosed;
     return dto;
   }
@@ -275,7 +318,7 @@ export class DailyClosureResponseDto extends PickType(ClosurePreviewResponseDto,
   'netSales',
   'expenseAmount',
   'expectedCash',
-  'paymentTotals',
+  'byMethod',
 ] as const) {
   @ApiProperty()
   id: string;
@@ -295,6 +338,23 @@ export class DailyClosureResponseDto extends PickType(ClosurePreviewResponseDto,
   @ApiProperty()
   closedAt: Date;
 
+  @ApiPropertyOptional({
+    type: Date,
+    nullable: true,
+    description: 'Si tiene fecha, otro cierre de la misma fecha lo reemplazó (historial)',
+  })
+  supersededAt: Date | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  supersededByClosureId: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Por qué este cierre reemplazó al anterior de su fecha',
+  })
+  replacementReason: string | null;
+
   static fromDomain(closure: DailyClosure): DailyClosureResponseDto {
     const dto = new DailyClosureResponseDto();
     dto.id = closure.id;
@@ -308,12 +368,15 @@ export class DailyClosureResponseDto extends PickType(ClosurePreviewResponseDto,
     dto.netSales = closure.netSales;
     dto.expenseAmount = closure.expenseAmount;
     dto.expectedCash = closure.expectedCash;
-    dto.paymentTotals = closure.paymentTotals;
+    dto.byMethod = PaymentMethodTotalDto.fromTotals(closure.paymentTotals);
     dto.actualCash = closure.actualCash;
     dto.differenceAmount = closure.differenceAmount;
     dto.notes = closure.notes;
     dto.closedByUserId = closure.closedByUserId;
     dto.closedAt = closure.closedAt;
+    dto.supersededAt = closure.supersededAt;
+    dto.supersededByClosureId = closure.supersededByClosureId;
+    dto.replacementReason = closure.replacementReason;
     return dto;
   }
 }

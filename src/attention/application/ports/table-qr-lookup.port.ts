@@ -4,9 +4,12 @@ export interface TableQrResolution {
   restaurantId: string;
   restaurantSlug: string;
   restaurantName: string;
+  restaurantIsActive: boolean;
   tableId: string;
   tableCode: string;
   tableName: string;
+  tableCapacity: number | null;
+  floorId: string;
 }
 
 /**

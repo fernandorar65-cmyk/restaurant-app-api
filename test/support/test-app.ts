@@ -136,7 +136,7 @@ export async function createTableWithQr(
   return {
     tableId: table.body.data.id,
     floorId: floor.body.data.id,
-    qrToken: qr.body.data.token,
+    qrToken: qr.body.data.qrToken,
   };
 }
 

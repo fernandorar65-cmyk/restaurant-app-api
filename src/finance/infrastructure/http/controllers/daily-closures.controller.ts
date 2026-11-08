@@ -1,3 +1,4 @@
+import type { Response } from 'express';
 import {
   Body,
   Controller,
@@ -6,6 +7,10 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Put,
+  Res,
+  HttpStatus,
+  ParseBoolPipe,
 } from '@nestjs/common';
 import {
   ApiCreatedResponse,
@@ -30,6 +35,7 @@ import { ParseBusinessDatePipe } from '../../../../common/infrastructure/http/pa
 import { DailyClosuresService } from '../../../application/daily-closures/daily-closures.service.js';
 import {
   CloseDayDto,
+  CloseOrReplaceDayDto,
   ClosurePreviewResponseDto,
   DailyClosureResponseDto,
 } from '../dto/finance.dto.js';
@@ -67,7 +73,7 @@ export class DailyClosuresController {
   @ApiOperation({
     summary: 'Cerrar el día de una sede',
     description:
-      'Guarda una foto inmutable de las cifras. Solo un cierre por sede y fecha; no se permiten fechas futuras',
+      'Guarda una foto de las cifras. Si la fecha ya está cerrada → 409 (para volver a cerrarla usa PUT). No se permiten fechas futuras',
   })
   @ApiCreatedResponse({ type: DailyClosureResponseDto })
   async close(
@@ -79,12 +85,38 @@ export class DailyClosuresController {
     );
   }
 
+  @Authorize('finance.manage', Scope.restaurant('body'))
+  @Put()
+  @ApiOperation({
+    summary: 'Cerrar el día o volver a cerrarlo',
+    description:
+      'Sin cierre previo de la fecha, igual que POST (201). Con cierre previo recalcula las cifras y lo reemplaza (200): el anterior queda en el historial como reemplazado y reason es obligatorio',
+  })
+  @ApiOkResponse({ type: DailyClosureResponseDto })
+  async closeOrReplace(
+    @Body() dto: CloseOrReplaceDayDto,
+    @CurrentUser() user: RequestUser,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<DailyClosureResponseDto> {
+    const { closure, replaced } = await this.closuresService.closeOrReplace(
+      dto,
+      user.id,
+    );
+    response.status(replaced ? HttpStatus.OK : HttpStatus.CREATED);
+    return DailyClosureResponseDto.fromDomain(closure);
+  }
+
   @Authorize('finance.read', Scope.restaurant('query'))
   @Get()
-  @ApiOperation({ summary: 'Listar cierres diarios' })
+  @ApiOperation({
+    summary: 'Listar cierres diarios',
+    description:
+      'El vigente de cada fecha, del más reciente al más antiguo. includeSuperseded=true agrega los reemplazados (historial)',
+  })
   @ApiQuery({ name: 'restaurantId', required: false })
   @ApiQuery({ name: 'from', required: false, example: '2026-10-01' })
   @ApiQuery({ name: 'to', required: false, example: '2026-10-31' })
+  @ApiQuery({ name: 'includeSuperseded', required: false, type: Boolean })
   @ApiPaginatedResponse(DailyClosureResponseDto)
   async findAll(
     @Pagination() page: PageRequest,
@@ -92,9 +124,11 @@ export class DailyClosuresController {
     restaurantId?: string,
     @Query('from', new ParseBusinessDatePipe({ optional: true })) from?: string,
     @Query('to', new ParseBusinessDatePipe({ optional: true })) to?: string,
+    @Query('includeSuperseded', new ParseBoolPipe({ optional: true }))
+    includeSuperseded?: boolean,
   ): Promise<PageResponse<DailyClosureResponseDto>> {
     const closures = await this.closuresService.findPage(
-      { restaurantId, from, to },
+      { restaurantId, from, to, includeSuperseded },
       page,
     );
     return toPageResponse(closures, (closure) =>

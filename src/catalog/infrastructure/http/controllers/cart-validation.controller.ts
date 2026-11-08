@@ -18,17 +18,19 @@ import { Public } from '../../../../common/infrastructure/http/public.decorator.
 export class CartValidationController {
   constructor(private readonly cartValidationService: CartValidationService) {}
 
-  @Post(':slug/cart/validate')
+  @Post(':restaurant/cart/validate')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Valida disponibilidad, modalidad y precios vigentes del servidor',
+    description:
+      'La sede se indica por su id o por su slug. No guarda nada: devuelve los productos con el precio del servidor, totales y los problemas por producto (issues) y del pedido (serviceIssues)',
   })
   @ApiOkResponse({ type: CartValidateResponseDto })
   async validate(
-    @Param('slug') slug: string,
+    @Param('restaurant') restaurant: string,
     @Body() dto: CartValidateDto,
   ): Promise<CartValidateResponseDto> {
-    const result = await this.cartValidationService.validateBySlug(slug, dto);
+    const result = await this.cartValidationService.validate(restaurant, dto);
     return CartValidateResponseDto.fromResult(result);
   }
 }

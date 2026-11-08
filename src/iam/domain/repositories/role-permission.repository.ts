@@ -10,5 +10,9 @@ export interface RolePermissionRepository {
     rolePermission: RolePermission,
     tx?: TransactionContext,
   ): Promise<RolePermission>;
-  delete(roleId: string, permissionId: string): Promise<boolean>;
+  delete(
+    roleId: string,
+    permissionId: string,
+    tx?: TransactionContext,
+  ): Promise<boolean>;
 }

@@ -97,6 +97,9 @@ export class DailyClosureMapper {
         method: total.paymentMethod,
         amount: total.amount,
       })),
+      supersededAt: orm.supersededAt,
+      supersededByClosureId: orm.supersededByClosureId,
+      replacementReason: orm.replacementReason,
       createdAt: orm.createdAt,
       updatedAt: orm.updatedAt,
     });
@@ -107,6 +110,9 @@ export class DailyClosureMapper {
     orm.id = domain.id;
     orm.restaurantId = domain.restaurantId;
     orm.businessDate = domain.businessDate;
+    orm.supersededAt = domain.supersededAt;
+    orm.supersededByClosureId = domain.supersededByClosureId;
+    orm.replacementReason = domain.replacementReason;
     orm.openedAttentions = domain.openedAttentions;
     orm.closedAttentions = domain.closedAttentions;
     orm.cancelledAttentions = domain.cancelledAttentions;

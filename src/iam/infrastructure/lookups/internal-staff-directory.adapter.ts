@@ -1,3 +1,4 @@
+import type { TransactionContext } from '../../../common/domain/transaction-context.js';
 import { Injectable } from '@nestjs/common';
 import {
   EmployeesService,
@@ -39,6 +40,27 @@ export class InternalStaffDirectoryAdapter implements StaffDirectoryPort {
     );
     return new Map(
       organizations.map((organization) => [organization.id, organization.name]),
+    );
+  }
+
+  employeeIdsOf(
+    organizationId: string,
+    userIds: string[],
+  ): Promise<Map<string, string>> {
+    return this.employeesService.employeeIdsOf(organizationId, userIds);
+  }
+
+  linkEmployee(
+    organizationId: string,
+    userId: string,
+    employeeId: string | null,
+    tx: TransactionContext,
+  ): Promise<void> {
+    return this.employeesService.linkUser(
+      organizationId,
+      userId,
+      employeeId,
+      tx,
     );
   }
 }

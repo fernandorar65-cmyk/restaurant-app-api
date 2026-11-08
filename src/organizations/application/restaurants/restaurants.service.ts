@@ -13,6 +13,9 @@ import {
   DuplicateRestaurantCodeError,
   RestaurantNotFoundError,
 } from '../../domain/exceptions/restaurant.errors.js';
+import { RestaurantFloor } from '../../domain/entities/restaurant-floor.entity.js';
+import { RESTAURANT_FLOOR_REPOSITORY } from '../../domain/repositories/restaurant-floor.repository.js';
+import type { RestaurantFloorRepository } from '../../domain/repositories/restaurant-floor.repository.js';
 import { RESTAURANT_REPOSITORY } from '../../domain/repositories/restaurant.repository.js';
 import type { RestaurantRepository } from '../../domain/repositories/restaurant.repository.js';
 import { OrganizationsService } from '../organizations/organizations.service.js';
@@ -26,6 +29,10 @@ export interface CreateRestaurantInput extends RestaurantDetails {
   name: string;
   code?: string;
   slug?: string;
+  /** Empty floors to start the floor plan with ("Piso 1", "Piso 2"...). */
+  floorsCount?: number;
+  /** Who creates it from the portal: they get access to it (IAM). */
+  createdByUserId?: string | null;
 }
 
 export interface UpdateRestaurantInput extends RestaurantDetails {
@@ -41,6 +48,8 @@ export class RestaurantsService {
     @Inject(EVENT_BUS) private readonly eventBus: EventBus,
     @Inject(TRANSACTION_RUNNER)
     private readonly transactionRunner: TransactionRunner,
+    @Inject(RESTAURANT_FLOOR_REPOSITORY)
+    private readonly floorRepository: RestaurantFloorRepository,
   ) {}
 
   /**
@@ -79,18 +88,42 @@ export class RestaurantsService {
       timezone: input.timezone ?? organization.timezone,
     });
     const saved = await this.restaurantRepository.save(restaurant, tx);
+    for (let number = 1; number <= (input.floorsCount ?? 0); number++) {
+      await this.floorRepository.save(
+        RestaurantFloor.create({
+          id: randomUUID(),
+          restaurantId: saved.id,
+          name: `Piso ${number}`,
+          sortOrder: number,
+        }),
+        tx,
+      );
+    }
     await this.eventBus.publish(
-      new RestaurantCreated(saved.id, saved.organizationId),
+      new RestaurantCreated(
+        saved.id,
+        saved.organizationId,
+        input.createdByUserId ?? null,
+      ),
       tx,
     );
     return saved;
   }
 
   findPage(
-    filter: { organizationId?: string },
+    filter: { organizationId?: string; ids?: string[] },
     page: PageRequest,
   ): Promise<Page<Restaurant>> {
     return this.restaurantRepository.findPage(filter, page);
+  }
+
+  /** Every restaurant of the organization (an organization has a handful). */
+  async findAllOf(organizationId: string): Promise<Restaurant[]> {
+    const page = await this.restaurantRepository.findPage(
+      { organizationId },
+      { page: 1, limit: 1000 },
+    );
+    return page.items;
   }
 
   /** Restaurants a diner can see: only the active ones. */

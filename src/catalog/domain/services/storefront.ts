@@ -19,13 +19,14 @@ export function pickCurrentMenu(menus: Menu[], at: Date): Menu | null {
 export interface Searchable {
   name: string;
   description: string | null;
+  tags?: string[];
 }
 
 /**
  * Suggestions for the menu search box: case and accent insensitive
  * ("cafe" finds "Café"). Best matches first: name starts with the text,
- * then a word of the name does, then the name contains it, then the
- * description does; ties keep the menu order.
+ * then a word of the name does, then the name contains it, then a tag
+ * starts with it, then the description contains it; ties keep the menu order.
  */
 export function searchMenu<T extends Searchable>(
   items: T[],
@@ -55,8 +56,11 @@ function rank(item: Searchable, text: string): number | null {
   if (name.includes(text)) {
     return 2;
   }
-  if (item.description && normalize(item.description).includes(text)) {
+  if (item.tags?.some((tag) => normalize(tag).startsWith(text))) {
     return 3;
+  }
+  if (item.description && normalize(item.description).includes(text)) {
+    return 4;
   }
   return null;
 }

@@ -16,6 +16,7 @@ import { ROLE_PERMISSION_REPOSITORY } from './domain/repositories/role-permissio
 import { ROLE_REPOSITORY } from './domain/repositories/role.repository.js';
 import { IdentityModule } from './identity.module.js';
 import { CustomerAuthController } from './infrastructure/http/controllers/customer-auth.controller.js';
+import { RestaurantCreatedListener } from './infrastructure/events/restaurant-created.listener.js';
 import { StaffProfileService } from './application/staff-profile/staff-profile.service.js';
 import { STAFF_DIRECTORY } from './application/ports/staff-directory.port.js';
 import { InternalStaffDirectoryAdapter } from './infrastructure/lookups/internal-staff-directory.adapter.js';
@@ -66,6 +67,7 @@ import { TypeOrmRoleRepository } from './infrastructure/persistence/typeorm/repo
     IamScopeResolvers,
     AccessCatalogService,
     OrganizationCreatedListener,
+    RestaurantCreatedListener,
     RolesService,
     PermissionsService,
     RolePermissionsService,

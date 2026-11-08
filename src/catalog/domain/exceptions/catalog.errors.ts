@@ -132,3 +132,17 @@ export class InvalidReorderError extends ValidationDomainError {
     super(`El nuevo orden no es válido: ${detail}`);
   }
 }
+
+export class SectionHasProductsError extends BusinessRuleDomainError {
+  constructor(products: number) {
+    super(
+      `La sección tiene ${products} producto(s): indica a qué sección moverlos (moveProductsTo)`,
+    );
+  }
+}
+
+export class InvalidSectionMoveError extends ValidationDomainError {
+  constructor(reason: string) {
+    super(`No se pueden mover los productos: ${reason}`);
+  }
+}

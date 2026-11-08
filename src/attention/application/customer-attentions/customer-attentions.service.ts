@@ -11,7 +11,7 @@ import type { AttentionParticipantRepository } from '../../domain/repositories/a
 import { AttentionLifecycleService } from '../attentions/attention-lifecycle.service.js';
 import {
   AttentionQueriesService,
-  type AttentionBill,
+  type AttentionAccount,
   type AttentionDetail,
 } from '../attentions/attention-queries.service.js';
 import { OrderItemsService } from '../order-items/order-items.service.js';
@@ -102,9 +102,9 @@ export class CustomerAttentionsService {
   async getBill(
     attentionId: string,
     identity: DinerIdentity,
-  ): Promise<AttentionBill> {
+  ): Promise<AttentionAccount> {
     await this.requireParticipant(attentionId, identity);
-    return this.queries.getBill(attentionId);
+    return this.queries.getAccount(attentionId);
   }
 
   async requestBill(

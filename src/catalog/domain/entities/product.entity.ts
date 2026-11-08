@@ -13,6 +13,12 @@ export interface ProductProps {
   imageUrl: string | null;
   price: number;
   preparationMinutes: number | null;
+  /** Free labels for search and filters ("picante", "vegano"...). */
+  tags: string[];
+  /** Serving size, e.g. "300 g" or "Para 2". */
+  portion: string | null;
+  /** How it is served, e.g. "En plato hondo con arroz". */
+  presentation: string | null;
   isAvailable: boolean;
   isTakeawayAllowed: boolean;
   isDeliveryAllowed: boolean;
@@ -28,6 +34,9 @@ export interface ProductDetails {
   imageUrl?: string | null;
   price?: number;
   preparationMinutes?: number | null;
+  tags?: string[];
+  portion?: string | null;
+  presentation?: string | null;
   isAvailable?: boolean;
   isTakeawayAllowed?: boolean;
   isDeliveryAllowed?: boolean;
@@ -63,6 +72,9 @@ export class Product {
       imageUrl: null,
       price: 0,
       preparationMinutes: null,
+      tags: [],
+      portion: null,
+      presentation: null,
       isAvailable: true,
       isTakeawayAllowed: true,
       isDeliveryAllowed: true,
@@ -142,6 +154,19 @@ export class Product {
       }
       this.props.preparationMinutes = params.preparationMinutes;
     }
+    if (params.tags !== undefined) {
+      this.props.tags = normalizeTags(params.tags);
+    }
+    if (params.portion !== undefined) {
+      this.props.portion = optionalText(params.portion, 'La porción', 100);
+    }
+    if (params.presentation !== undefined) {
+      this.props.presentation = optionalText(
+        params.presentation,
+        'La presentación',
+        200,
+      );
+    }
     if (params.isAvailable !== undefined) {
       this.props.isAvailable = params.isAvailable;
     }
@@ -177,6 +202,15 @@ export class Product {
   get preparationMinutes(): number | null {
     return this.props.preparationMinutes;
   }
+  get tags(): string[] {
+    return [...this.props.tags];
+  }
+  get portion(): string | null {
+    return this.props.portion;
+  }
+  get presentation(): string | null {
+    return this.props.presentation;
+  }
   get isAvailable(): boolean {
     return this.props.isAvailable;
   }
@@ -195,4 +229,50 @@ export class Product {
   get updatedAt(): Date {
     return this.props.updatedAt;
   }
+}
+
+const MAX_TAGS = 20;
+const MAX_TAG_LENGTH = 40;
+
+/** Trimmed, without blanks or repeats (ignoring case), keeping the first spelling. */
+function normalizeTags(tags: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of tags) {
+    const tag = raw.trim();
+    if (!tag || seen.has(tag.toLowerCase())) {
+      continue;
+    }
+    if (tag.length > MAX_TAG_LENGTH) {
+      throw new ValidationDomainError(
+        `Cada etiqueta puede tener hasta ${MAX_TAG_LENGTH} caracteres`,
+      );
+    }
+    seen.add(tag.toLowerCase());
+    result.push(tag);
+  }
+  if (result.length > MAX_TAGS) {
+    throw new ValidationDomainError(
+      `Un producto puede tener hasta ${MAX_TAGS} etiquetas`,
+    );
+  }
+  return result;
+}
+
+/** Blank text is stored as null. */
+function optionalText(
+  value: string | null,
+  label: string,
+  max: number,
+): string | null {
+  const text = value?.trim() ?? '';
+  if (!text) {
+    return null;
+  }
+  if (text.length > max) {
+    throw new ValidationDomainError(
+      `${label} puede tener hasta ${max} caracteres`,
+    );
+  }
+  return text;
 }

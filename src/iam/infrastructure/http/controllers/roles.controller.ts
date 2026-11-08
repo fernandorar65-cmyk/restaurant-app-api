@@ -22,7 +22,7 @@ import { RolesService } from '../../../application/roles/roles.service.js';
 import { PermissionResponseDto } from '../dto/permissions/permission-response.dto.js';
 import { AssignPermissionDto } from '../dto/roles/assign-permission.dto.js';
 import { CreateRoleDto } from '../dto/roles/create-role.dto.js';
-import { RoleResponseDto } from '../dto/roles/role-response.dto.js';
+import { RoleWithAccessResponseDto } from '../dto/roles/role-response.dto.js';
 import { UpdateRoleDto } from '../dto/roles/update-role.dto.js';
 import type { PageRequest } from '../../../../common/domain/pagination.js';
 import {
@@ -50,57 +50,80 @@ export class RolesController {
 
   @Authorize('staff.manage', Scope.organization('body'))
   @Post()
-  @ApiOperation({ summary: 'Crear un rol de una organización' })
-  @ApiCreatedResponse({ type: RoleResponseDto })
-  async create(@Body() dto: CreateRoleDto): Promise<RoleResponseDto> {
+  @ApiOperation({
+    summary: 'Crear un rol de una organización',
+    description:
+      'Con permissions (códigos) se crean también sus permisos, en la misma transacción',
+  })
+  @ApiCreatedResponse({ type: RoleWithAccessResponseDto })
+  async create(@Body() dto: CreateRoleDto): Promise<RoleWithAccessResponseDto> {
     const role = await this.rolesService.create(dto);
-    return RoleResponseDto.fromDomain(role);
+    return RoleWithAccessResponseDto.fromAccess(
+      await this.rolesService.findOneWithAccess(role.id),
+    );
   }
 
   @Authorize('staff.read', Scope.organization('query'))
   @Get()
-  @ApiOperation({ summary: 'Listar roles' })
+  @ApiOperation({
+    summary: 'Listar roles',
+    description:
+      'Cada uno con sus permisos efectivos y memberCount (usuarios con ese rol)',
+  })
   @ApiQuery({ name: 'organizationId', required: false })
-  @ApiPaginatedResponse(RoleResponseDto)
+  @ApiPaginatedResponse(RoleWithAccessResponseDto)
   async findAll(
     @Pagination() page: PageRequest,
     @Query('organizationId', new ParseUUIDPipe({ optional: true }))
     organizationId?: string,
-  ): Promise<PageResponse<RoleResponseDto>> {
-    const roles = await this.rolesService.findPage({ organizationId }, page);
-    return toPageResponse(roles, (role) => RoleResponseDto.fromDomain(role));
+  ): Promise<PageResponse<RoleWithAccessResponseDto>> {
+    const roles = await this.rolesService.findPageWithAccess(
+      { organizationId },
+      page,
+    );
+    return toPageResponse(roles, (role) =>
+      RoleWithAccessResponseDto.fromAccess(role),
+    );
   }
 
   @Authorize('staff.read', Scope.resource('role'))
   @Get(':id')
   @ApiOperation({ summary: 'Obtener un rol por id' })
-  @ApiOkResponse({ type: RoleResponseDto })
+  @ApiOkResponse({ type: RoleWithAccessResponseDto })
   @ApiNotFoundResponse({ description: 'Rol no encontrado' })
   async findOne(
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<RoleResponseDto> {
-    const role = await this.rolesService.findOne(id);
-    return RoleResponseDto.fromDomain(role);
+  ): Promise<RoleWithAccessResponseDto> {
+    return RoleWithAccessResponseDto.fromAccess(
+      await this.rolesService.findOneWithAccess(id),
+    );
   }
 
   @Authorize('staff.manage', Scope.resource('role'))
   @Patch(':id')
-  @ApiOperation({ summary: 'Actualizar un rol' })
-  @ApiOkResponse({ type: RoleResponseDto })
+  @ApiOperation({
+    summary: 'Actualizar un rol',
+    description:
+      'permissions, si viene, reemplaza los permisos del rol (OWNER no se edita: 422). Desactivarlo con usuarios asignados → 422 ROLE_IN_USE',
+  })
+  @ApiOkResponse({ type: RoleWithAccessResponseDto })
   @ApiNotFoundResponse({ description: 'Rol no encontrado' })
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateRoleDto,
-  ): Promise<RoleResponseDto> {
-    const role = await this.rolesService.update(id, dto);
-    return RoleResponseDto.fromDomain(role);
+  ): Promise<RoleWithAccessResponseDto> {
+    await this.rolesService.update(id, dto);
+    return RoleWithAccessResponseDto.fromAccess(
+      await this.rolesService.findOneWithAccess(id),
+    );
   }
 
   @Authorize('staff.manage', Scope.resource('role'))
   @Delete(':id')
   @ApiOperation({
     summary: 'Desactivar un rol (baja lógica)',
-    description: 'No se borra: queda inactivo para conservar el historial',
+    description:
+      'No se borra: queda inactivo para conservar el historial. Con usuarios asignados → 422 ROLE_IN_USE',
   })
   @ApiOkResponse({
     type: IdResponseDto,

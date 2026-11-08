@@ -1,3 +1,4 @@
+import type { TransactionContext } from '../../../common/domain/transaction-context.js';
 import type { Page, PageRequest } from '../../../common/domain/pagination.js';
 import { Supply } from '../entities/supply.entity.js';
 
@@ -11,5 +12,5 @@ export interface SupplyRepository {
     filter: { organizationId?: string; categoryId?: string; isActive?: boolean },
     page: PageRequest,
   ): Promise<Page<Supply>>;
-  save(supply: Supply): Promise<Supply>;
+  save(supply: Supply, tx?: TransactionContext): Promise<Supply>;
 }

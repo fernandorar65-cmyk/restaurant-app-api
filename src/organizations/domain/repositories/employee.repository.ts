@@ -1,3 +1,4 @@
+import type { TransactionContext } from '../../../common/domain/transaction-context.js';
 import { Employee } from '../entities/employee.entity.js';
 import type { Page, PageRequest } from '../../../common/domain/pagination.js';
 
@@ -13,6 +14,6 @@ export interface EmployeeRepository {
     filter: { organizationId?: string },
     page: PageRequest,
   ): Promise<Page<Employee>>;
-  save(employee: Employee): Promise<Employee>;
+  save(employee: Employee, tx?: TransactionContext): Promise<Employee>;
   delete(id: string): Promise<boolean>;
 }

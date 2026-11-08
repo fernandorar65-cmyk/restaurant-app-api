@@ -3,8 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { RestaurantFloor } from '../../domain/entities/restaurant-floor.entity.js';
 import {
   DuplicateRestaurantFloorNameError,
+  FloorHasTablesError,
+  InvalidFloorMoveError,
   RestaurantFloorNotFoundError,
 } from '../../domain/exceptions/restaurant-floor.errors.js';
+import { TRANSACTION_RUNNER } from '../../../common/application/ports/transaction-runner.port.js';
+import type { TransactionRunner } from '../../../common/application/ports/transaction-runner.port.js';
+import { DINING_TABLE_REPOSITORY } from '../../domain/repositories/dining-table.repository.js';
+import type { DiningTableRepository } from '../../domain/repositories/dining-table.repository.js';
 import { RESTAURANT_FLOOR_REPOSITORY } from '../../domain/repositories/restaurant-floor.repository.js';
 import type { RestaurantFloorRepository } from '../../domain/repositories/restaurant-floor.repository.js';
 import { RestaurantsService } from '../restaurants/restaurants.service.js';
@@ -28,6 +34,10 @@ export class RestaurantFloorsService {
     @Inject(RESTAURANT_FLOOR_REPOSITORY)
     private readonly floorRepository: RestaurantFloorRepository,
     private readonly restaurantsService: RestaurantsService,
+    @Inject(DINING_TABLE_REPOSITORY)
+    private readonly tableRepository: DiningTableRepository,
+    @Inject(TRANSACTION_RUNNER)
+    private readonly transactionRunner: TransactionRunner,
   ) {}
 
   async create(input: CreateRestaurantFloorInput): Promise<RestaurantFloor> {
@@ -70,10 +80,40 @@ export class RestaurantFloorsService {
    * Logical delete: operational history must be kept, so the record is
    * deactivated instead of removed.
    */
-  async deactivate(id: string): Promise<void> {
+  /**
+   * A floor with operational tables can't be retired on its own: its tables
+   * would hang from an inactive floor. With `moveTablesTo` all its tables
+   * move to that other active floor of the restaurant first, in the same
+   * transaction.
+   */
+  async deactivate(id: string, moveTablesTo?: string): Promise<void> {
     const floor = await this.findOne(id);
+    const tables = await this.tableRepository.findByFloor(id);
+    if (!moveTablesTo) {
+      const operational = tables.filter((table) => table.isOperational).length;
+      if (operational > 0) {
+        throw new FloorHasTablesError(operational);
+      }
+    } else {
+      const target = await this.findOne(moveTablesTo);
+      if (target.id === floor.id) {
+        throw new InvalidFloorMoveError('el destino es el mismo piso');
+      }
+      if (target.restaurantId !== floor.restaurantId) {
+        throw new InvalidFloorMoveError('el destino es de otra sede');
+      }
+      if (!target.isActive) {
+        throw new InvalidFloorMoveError('el piso destino está inactivo');
+      }
+    }
     floor.update({ isActive: false });
-    await this.floorRepository.save(floor);
+    await this.transactionRunner.run(async (tx) => {
+      for (const table of moveTablesTo ? tables : []) {
+        table.update({ floorId: moveTablesTo });
+        await this.tableRepository.save(table, tx);
+      }
+      await this.floorRepository.save(floor, tx);
+    });
   }
 
   private async assertNameIsFree(floor: RestaurantFloor): Promise<void> {

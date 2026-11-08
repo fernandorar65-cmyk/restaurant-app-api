@@ -42,11 +42,22 @@ export class ExpenseCategoriesService {
     return this.categoryRepository.save(category);
   }
 
-  findPage(
+  /** Each category with how many registered (not voided) expenses use it. */
+  async findPage(
     filter: { organizationId?: string },
     page: PageRequest,
-  ): Promise<Page<ExpenseCategory>> {
-    return this.categoryRepository.findPage(filter, page);
+  ): Promise<Page<{ category: ExpenseCategory; expenseCount: number }>> {
+    const categories = await this.categoryRepository.findPage(filter, page);
+    const counts = await this.expenseRepository.countByCategory(
+      categories.items.map((category) => category.id),
+    );
+    return {
+      ...categories,
+      items: categories.items.map((category) => ({
+        category,
+        expenseCount: counts.get(category.id) ?? 0,
+      })),
+    };
   }
 
   async findOne(id: string): Promise<ExpenseCategory> {

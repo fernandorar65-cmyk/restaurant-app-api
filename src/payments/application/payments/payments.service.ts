@@ -3,6 +3,8 @@ import type {
   Page,
   PageRequest,
 } from '../../../common/domain/pagination.js';
+import { TENANT_LOOKUP } from '../../../common/application/ports/tenant-lookup.port.js';
+import type { TenantLookup } from '../../../common/application/ports/tenant-lookup.port.js';
 import { TRANSACTION_RUNNER } from '../../../common/application/ports/transaction-runner.port.js';
 import type { TransactionRunner } from '../../../common/application/ports/transaction-runner.port.js';
 import type { TransactionContext } from '../../../common/domain/transaction-context.js';
@@ -44,10 +46,22 @@ export class PaymentsService {
     private readonly attentionBilling: AttentionBillingPort,
     @Inject(TRANSACTION_RUNNER)
     private readonly transactionRunner: TransactionRunner,
+    @Inject(TENANT_LOOKUP) private readonly restaurants: TenantLookup,
   ) {}
 
-  findPage(filter: PaymentFilter, page: PageRequest): Promise<Page<Payment>> {
-    return this.paymentRepository.findPage(filter, page);
+  /** `from` / `to` are read in the restaurant's time zone (see PaymentFilter). */
+  async findPage(
+    filter: Omit<PaymentFilter, 'timeZone'>,
+    page: PageRequest,
+  ): Promise<Page<Payment>> {
+    const restaurant =
+      filter.restaurantId && (filter.from || filter.to)
+        ? await this.restaurants.findRestaurant(filter.restaurantId)
+        : null;
+    return this.paymentRepository.findPage(
+      { ...filter, timeZone: restaurant?.timeZone },
+      page,
+    );
   }
 
   findOne(id: string, tx?: TransactionContext): Promise<Payment> {

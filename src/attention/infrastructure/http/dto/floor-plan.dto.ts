@@ -69,6 +69,11 @@ export class TableAttentionDto {
   }
 }
 
+export class TableQrStateDto {
+  @ApiProperty({ description: 'Tiene un QR vigente' })
+  active: boolean;
+}
+
 export class FloorPlanTableDto {
   @ApiProperty()
   id: string;
@@ -91,8 +96,8 @@ export class FloorPlanTableDto {
   @ApiProperty({ example: 'AVAILABLE' })
   serviceStatus: string;
 
-  @ApiProperty()
-  hasActiveQr: boolean;
+  @ApiProperty({ type: TableQrStateDto })
+  qr: TableQrStateDto;
 
   @ApiPropertyOptional({ type: Number, nullable: true })
   positionX: number | null;
@@ -107,7 +112,7 @@ export class FloorPlanTableDto {
   occupancy: string;
 
   @ApiPropertyOptional({ type: TableAttentionDto, nullable: true })
-  attention: TableAttentionDto | null;
+  activeAttention: TableAttentionDto | null;
 
   static from(table: FloorPlanTableView): FloorPlanTableDto {
     const dto = new FloorPlanTableDto();
@@ -118,12 +123,12 @@ export class FloorPlanTableDto {
     dto.capacity = table.capacity;
     dto.operationalStatus = table.operationalStatus;
     dto.serviceStatus = table.serviceStatus;
-    dto.hasActiveQr = table.hasActiveQr;
+    dto.qr = { active: table.hasActiveQr };
     dto.positionX = table.positionX;
     dto.positionY = table.positionY;
     dto.occupancy = table.occupancy;
-    dto.attention = table.attention
-      ? TableAttentionDto.from(table.attention)
+    dto.activeAttention = table.activeAttention
+      ? TableAttentionDto.from(table.activeAttention)
       : null;
     return dto;
   }
@@ -139,8 +144,8 @@ export class FloorPlanKpisDto {
   @ApiProperty()
   occupiedTables: number;
 
-  @ApiProperty({ description: 'Capacidad de las mesas ocupadas' })
-  occupiedSeats: number;
+  @ApiProperty({ description: 'Suma de la capacidad de las mesas ocupadas' })
+  occupiedCapacity: number;
 
   @ApiProperty({
     description: 'Atenciones activas, incluidas recojo y delivery',
@@ -151,7 +156,7 @@ export class FloorPlanKpisDto {
   billRequested: number;
 
   @ApiProperty({ description: 'Saldo por cobrar de las atenciones activas' })
-  pendingAmount: number;
+  balance: number;
 
   static from(kpis: FloorPlanKpis): FloorPlanKpisDto {
     return Object.assign(new FloorPlanKpisDto(), kpis);

@@ -65,6 +65,9 @@ export class RestaurantSupplyOrmEntity extends BaseOrmEntity {
   })
   averageUnitCost: number;
 
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  supplier: string | null;
+
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
 }

@@ -38,7 +38,7 @@ export interface StartAttentionInput {
   /** ...or its first active type of this mode. */
   fulfillmentMode?: FulfillmentMode | null;
   /** QR token of the table, required when the service type requires a table. */
-  tableToken?: string;
+  qrToken?: string;
   /** Required for pickup / delivery unless serviceTypeId identifies the restaurant. */
   restaurantId?: string;
   requestId: string;
@@ -110,7 +110,7 @@ export class DinerAttentionStartService {
       serviceTypeId: input.serviceTypeId,
       fulfillmentMode: input.fulfillmentMode,
     };
-    if (!input.tableToken) {
+    if (!input.qrToken) {
       if (
         input.fulfillmentMode === FulfillmentMode.DINE_IN &&
         !input.serviceTypeId
@@ -126,7 +126,7 @@ export class DinerAttentionStartService {
         fulfillment: input.fulfillment,
       };
     }
-    const table = await this.tableQrLookup.resolveByToken(input.tableToken);
+    const table = await this.tableQrLookup.resolveByToken(input.qrToken);
     if (!table) {
       throw new InvalidTableQrTokenError();
     }

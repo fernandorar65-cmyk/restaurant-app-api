@@ -116,8 +116,18 @@ export class Attention {
     this.touch();
   }
 
-  /** Only possible once everything billable has been paid. */
-  close(outstandingBalance: number, closed: StatusRef<AttentionStatus>): void {
+  /**
+   * Only possible once everything billable has been paid. Closing an
+   * already closed attention changes nothing (returns false), so a repeated
+   * request is harmless; a cancelled one can't be closed.
+   */
+  close(
+    outstandingBalance: number,
+    closed: StatusRef<AttentionStatus>,
+  ): boolean {
+    if (this.status === AttentionStatus.CLOSED) {
+      return false;
+    }
     this.assertActive();
     // Compared in cents: a float with leftover error is not a debt.
     if (!Money.of(outstandingBalance).isZero()) {
@@ -127,6 +137,7 @@ export class Attention {
     this.props.status = closed;
     this.props.closedAt = new Date();
     this.touch();
+    return true;
   }
 
   /** Paid attentions must be refunded first; cancelling never hides money. */

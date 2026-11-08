@@ -4,7 +4,10 @@ import {
   generateOpaqueToken,
   hashToken,
 } from '../../../common/application/security/opaque-token.js';
+import { EVENT_BUS } from '../../../common/application/ports/event-bus.port.js';
+import type { EventBus } from '../../../common/application/ports/event-bus.port.js';
 import { DiningTable } from '../../domain/entities/dining-table.entity.js';
+import { DiningTableWithdrawn } from '../../domain/events/dining-table-withdrawn.event.js';
 import type { RestaurantFloor } from '../../domain/entities/restaurant-floor.entity.js';
 import { Restaurant } from '../../domain/entities/restaurant.entity.js';
 import type { DiningTableDetails } from '../../domain/entities/dining-table.entity.js';
@@ -47,10 +50,22 @@ export class DiningTablesService {
     private readonly diningTableRepository: DiningTableRepository,
     private readonly floorsService: RestaurantFloorsService,
     private readonly restaurantsService: RestaurantsService,
+    @Inject(EVENT_BUS) private readonly eventBus: EventBus,
   ) {}
 
   /** The restaurant is taken from the floor, so they can never disagree. */
   async create(input: CreateDiningTableInput): Promise<DiningTable> {
+    return (await this.createWithQr(input, false)).table;
+  }
+
+  /**
+   * Same as create, but unless `withQr` is false the table is born with its
+   * QR in the same write; only this result carries the token.
+   */
+  async createWithQr(
+    input: CreateDiningTableInput,
+    withQr = true,
+  ): Promise<{ table: DiningTable; qrToken: string | null }> {
     const floor = await this.floorsService.findOne(input.floorId);
     const diningTable = DiningTable.create({
       ...input,
@@ -58,7 +73,14 @@ export class DiningTablesService {
       restaurantId: floor.restaurantId,
     });
     await this.assertCodeIsFree(diningTable);
-    return this.diningTableRepository.save(diningTable);
+    const qrToken = withQr ? generateOpaqueToken() : null;
+    if (qrToken) {
+      diningTable.rotateQr(hashToken(qrToken));
+    }
+    return {
+      table: await this.diningTableRepository.save(diningTable),
+      qrToken,
+    };
   }
 
   findPage(
@@ -99,8 +121,12 @@ export class DiningTablesService {
         throw new FloorFromAnotherRestaurantError();
       }
     }
+    const wasOperational = diningTable.isOperational;
     diningTable.update(input);
     await this.assertCodeIsFree(diningTable);
+    if (wasOperational && !diningTable.isOperational) {
+      await this.announceWithdrawal(diningTable);
+    }
     return this.diningTableRepository.save(diningTable);
   }
 
@@ -110,8 +136,18 @@ export class DiningTablesService {
    */
   async deactivate(id: string): Promise<void> {
     const diningTable = await this.findOne(id);
+    if (diningTable.isOperational) {
+      await this.announceWithdrawal(diningTable);
+    }
     diningTable.update({ operationalStatus: TableOperationalStatus.INACTIVE });
     await this.diningTableRepository.save(diningTable);
+  }
+
+  /** Lets attention veto it: a table with an active attention keeps working. */
+  private announceWithdrawal(diningTable: DiningTable): Promise<void> {
+    return this.eventBus.publish(
+      new DiningTableWithdrawn(diningTable.id, diningTable.restaurantId),
+    );
   }
 
   /**

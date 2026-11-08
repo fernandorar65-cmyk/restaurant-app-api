@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { TypeOrmBaseRepository } from '../../../../../common/infrastructure/persistence/typeorm-base.repository.js';
 import { Restaurant } from '../../../../domain/entities/restaurant.entity.js';
 import type { RestaurantStatus } from '../../../../domain/enums/restaurant-status.enum.js';
@@ -33,11 +33,18 @@ export class TypeOrmRestaurantRepository
   }
 
   async findPage(
-    filter: { organizationId?: string; status?: RestaurantStatus },
+    filter: { organizationId?: string; status?: RestaurantStatus; ids?: string[] },
     page: PageRequest,
   ): Promise<Page<Restaurant>> {
+    if (filter.ids && filter.ids.length === 0) {
+      return { items: [], total: 0, page: page.page, limit: page.limit };
+    }
     return this.findPageBy({
-      where: { organizationId: filter.organizationId, status: filter.status },
+      where: {
+        organizationId: filter.organizationId,
+        status: filter.status,
+        id: filter.ids && In(filter.ids),
+      },
       order: { name: 'ASC' },
     }, page);
   }

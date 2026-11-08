@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsInt,
   IsNumber,
   IsOptional,
@@ -45,4 +46,12 @@ export class CreateDiningTableDto {
   @IsOptional()
   @IsNumber()
   positionY?: number | null;
+
+  @ApiPropertyOptional({
+    default: true,
+    description: 'Genera el QR de la mesa al crearla (el token solo viene en esta respuesta)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  generateQr?: boolean;
 }

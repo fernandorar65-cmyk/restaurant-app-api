@@ -1,9 +1,8 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
-  HttpCode,
-  HttpStatus,
   Param,
   ParseEnumPipe,
   ParseUUIDPipe,
@@ -124,9 +123,12 @@ export class ExpensesController {
   }
 
   @Authorize('finance.manage', Scope.resource('expense'))
-  @Post(':id/void')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Anular un gasto (queda registrado pero no suma)' })
+  @Delete(':id')
+  @ApiOperation({
+    summary: 'Anular un gasto (baja lógica)',
+    description:
+      'No se borra: queda como VOIDED, deja de sumar en totales y cierres, y ya no se edita',
+  })
   @ApiOkResponse({ type: ExpenseResponseDto })
   async void(
     @Param('id', ParseUUIDPipe) id: string,

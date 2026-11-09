@@ -53,6 +53,17 @@ export function validateEnvironment(
     errors.push(`LOG_FORMAT debe ser uno de: ${LOG_FORMATS.join(', ')}`);
   }
 
+  const poolMax = config.DB_POOL_MAX;
+  if (poolMax !== undefined && !(Number.isInteger(Number(poolMax)) && Number(poolMax) >= 1)) {
+    errors.push('DB_POOL_MAX debe ser un entero mayor o igual a 1');
+  }
+  for (const flag of ['DB_SSL', 'SWAGGER_ENABLED']) {
+    const value = config[flag];
+    if (value !== undefined && value !== 'true' && value !== 'false') {
+      errors.push(`${flag} debe ser true o false`);
+    }
+  }
+
   const retentionDays = config.ERROR_LOG_RETENTION_DAYS;
   if (
     retentionDays !== undefined &&

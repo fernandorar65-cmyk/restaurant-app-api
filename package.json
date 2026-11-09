@@ -24,10 +24,12 @@
     "migration:generate": "nest build && npm run typeorm -- migration:generate --outputJs=false",
     "migration:run": "nest build && npm run typeorm -- migration:run",
     "migration:revert": "nest build && npm run typeorm -- migration:revert",
-    "migration:show": "nest build && npm run typeorm -- migration:show"
+    "migration:show": "nest build && npm run typeorm -- migration:show",
+    "start:func": "npm run build && func start"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1161.0",
+    "@azure/functions": "^4.17.0",
     "@azure/storage-blob": "^12.34.0",
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.0.1",
@@ -38,6 +40,7 @@
     "@nestjs/typeorm": "^12.0.2",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "light-my-request": "^6.8.0",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
@@ -62,5 +65,6 @@
     "typescript": "^6.0.2",
     "vite-tsconfig-paths": "^5.1.4",
     "vitest": "^4.1.2"
-  }
+  },
+  "main": "dist/azure/function-app.js"
 }

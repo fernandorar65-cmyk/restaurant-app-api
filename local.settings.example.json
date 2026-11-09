@@ -1,0 +1,21 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "AzureWebJobsDisableHomepage": "true",
+    "NODE_ENV": "development",
+    "DB_HOST": "localhost",
+    "DB_PORT": "5433",
+    "DB_USERNAME": "postgres",
+    "DB_PASSWORD": "postgres",
+    "DB_DATABASE": "restaurant_api",
+    "DB_SSL": "false",
+    "DB_POOL_MAX": "2",
+    "JWT_ACCESS_SECRET": "dev-access-secret",
+    "JWT_REFRESH_SECRET": "dev-refresh-secret",
+    "PUBLIC_APP_URL": "http://localhost:5173",
+    "SWAGGER_ENABLED": "true",
+    "STORAGE_PROVIDER": ""
+  }
+}

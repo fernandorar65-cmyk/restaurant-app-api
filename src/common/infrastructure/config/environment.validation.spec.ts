@@ -36,3 +36,25 @@ describe('validateEnvironment: file storage', () => {
     ).toThrow(/AZURE_STORAGE_CONNECTION_STRING/);
   });
 });
+
+describe('validateEnvironment: database and docs flags', () => {
+  it('accepts the serverless settings', () => {
+    expect(() =>
+      validateEnvironment({
+        ...base,
+        DB_POOL_MAX: '2',
+        DB_SSL: 'true',
+        SWAGGER_ENABLED: 'false',
+      }),
+    ).not.toThrow();
+  });
+
+  it('rejects a bad pool size or flag', () => {
+    expect(() => validateEnvironment({ ...base, DB_POOL_MAX: '0' })).toThrow(
+      /DB_POOL_MAX/,
+    );
+    expect(() => validateEnvironment({ ...base, DB_SSL: 'yes' })).toThrow(
+      /DB_SSL/,
+    );
+  });
+});

@@ -12,7 +12,9 @@ const PURGE_EVERY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Keeps error_logs bounded: deletes errors older than ERROR_LOG_RETENTION_DAYS
- * at startup and once a day after that.
+ * at startup and once a day after that. On Azure Functions instances freeze
+ * between requests, so there the daily run is a timer trigger
+ * (azure/function-app.ts) and nothing runs at startup.
  */
 @Injectable()
 export class ErrorLogRetentionTask implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -25,6 +27,9 @@ export class ErrorLogRetentionTask implements OnApplicationBootstrap, OnApplicat
   ) {}
 
   onApplicationBootstrap(): void {
+    if (process.env.FUNCTIONS_WORKER_RUNTIME) {
+      return;
+    }
     void this.purge();
     // unref: the timer alone must not keep the process alive.
     this.timer = setInterval(() => void this.purge(), PURGE_EVERY_MS).unref();
@@ -34,7 +39,7 @@ export class ErrorLogRetentionTask implements OnApplicationBootstrap, OnApplicat
     clearInterval(this.timer);
   }
 
-  private async purge(): Promise<void> {
+  async purge(): Promise<void> {
     const days = Number(
       this.configService.get<string>('ERROR_LOG_RETENTION_DAYS', String(DEFAULT_RETENTION_DAYS)),
     );

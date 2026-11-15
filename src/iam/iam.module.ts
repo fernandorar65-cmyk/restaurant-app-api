@@ -39,6 +39,8 @@ import { TypeOrmOrganizationMembershipRepository } from './infrastructure/persis
 import { TypeOrmPermissionRepository } from './infrastructure/persistence/typeorm/repositories/typeorm-permission.repository.js';
 import { TypeOrmRolePermissionRepository } from './infrastructure/persistence/typeorm/repositories/typeorm-role-permission.repository.js';
 import { TypeOrmRoleRepository } from './infrastructure/persistence/typeorm/repositories/typeorm-role.repository.js';
+import { TableOrganizationMembershipRepository } from './infrastructure/persistence/azure-table/table-organization-membership.repository.js';
+import { byProvider } from '../common/infrastructure/persistence/persistence-provider.js';
 
 /** Access control per organization (roles, permissions, memberships) + IAM HTTP API. */
 @Module({
@@ -82,7 +84,10 @@ import { TypeOrmRoleRepository } from './infrastructure/persistence/typeorm/repo
     },
     {
       provide: ORGANIZATION_MEMBERSHIP_REPOSITORY,
-      useClass: TypeOrmOrganizationMembershipRepository,
+      useClass: byProvider(
+        TypeOrmOrganizationMembershipRepository,
+        TableOrganizationMembershipRepository,
+      ),
     },
     { provide: STAFF_DIRECTORY, useClass: InternalStaffDirectoryAdapter },
     {

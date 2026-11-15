@@ -52,6 +52,10 @@ import { TypeOrmFulfillmentRepository } from './infrastructure/persistence/typeo
 import { TypeOrmOrderRepository } from './infrastructure/persistence/typeorm/repositories/typeorm-order.repository.js';
 import { TypeOrmOrderItemStatusHistoryRepository } from './infrastructure/persistence/typeorm/repositories/typeorm-order-item-status-history.repository.js';
 import { TypeOrmOrderItemRepository } from './infrastructure/persistence/typeorm/repositories/typeorm-order-item.repository.js';
+import { TableOrderItemRepository } from './infrastructure/persistence/azure-table/table-order-item.repository.js';
+import { TableAttentionRepository } from './infrastructure/persistence/azure-table/table-attention.repository.js';
+import { TableOrderRepository } from './infrastructure/persistence/azure-table/table-order.repository.js';
+import { byProvider } from '../common/infrastructure/persistence/persistence-provider.js';
 
 @Module({
   imports: [
@@ -91,13 +95,28 @@ import { TypeOrmOrderItemRepository } from './infrastructure/persistence/typeorm
     CustomerAttentionsService,
     DinerAttentionStartService,
     DinerIdentityResolver,
-    { provide: ATTENTION_REPOSITORY, useClass: TypeOrmAttentionRepository },
+    {
+      provide: ATTENTION_REPOSITORY,
+      useClass: byProvider(
+        TypeOrmAttentionRepository,
+        TableAttentionRepository,
+      ),
+    },
     {
       provide: ATTENTION_PARTICIPANT_REPOSITORY,
       useClass: TypeOrmAttentionParticipantRepository,
     },
-    { provide: ORDER_REPOSITORY, useClass: TypeOrmOrderRepository },
-    { provide: ORDER_ITEM_REPOSITORY, useClass: TypeOrmOrderItemRepository },
+    {
+      provide: ORDER_REPOSITORY,
+      useClass: byProvider(TypeOrmOrderRepository, TableOrderRepository),
+    },
+    {
+      provide: ORDER_ITEM_REPOSITORY,
+      useClass: byProvider(
+        TypeOrmOrderItemRepository,
+        TableOrderItemRepository,
+      ),
+    },
     {
       provide: ORDER_ITEM_STATUS_HISTORY_REPOSITORY,
       useClass: TypeOrmOrderItemStatusHistoryRepository,

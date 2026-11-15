@@ -35,6 +35,7 @@ import { AllocationMode } from '../../src/payments/domain/enums/allocation-mode.
 import { NothingToPayError } from '../../src/payments/domain/exceptions/payment.errors.js';
 import {
   createTestDatabase,
+  onAzureTable,
   type TestDatabase,
 } from '../support/test-database.js';
 
@@ -169,32 +170,38 @@ describe('Configurable statuses and service types', () => {
     ).rejects.toThrow(WorkflowStatusNotFoundError);
   });
 
-  it('3. keeps a single active initial status per catalog and restaurant', async () => {
-    const { restaurant } = await createRestaurant('Inicial');
-    const statuses = get(WorkflowStatusesService);
-    const alternative = await statuses.create(WorkflowKind.ORDER, {
-      restaurantId: restaurant.id,
-      code: 'RECIBIDO',
-      name: 'Recibido',
-      canonicalState: OrderStatus.SUBMITTED,
-      sortOrder: 1,
-      isInitial: true,
-    });
+  // Uses SQL to try to break the partial unique index directly.
+  it.skipIf(onAzureTable)(
+    '3. keeps a single active initial status per catalog and restaurant',
+    async () => {
+      const { restaurant } = await createRestaurant('Inicial');
+      const statuses = get(WorkflowStatusesService);
+      const alternative = await statuses.create(WorkflowKind.ORDER, {
+        restaurantId: restaurant.id,
+        code: 'RECIBIDO',
+        name: 'Recibido',
+        canonicalState: OrderStatus.SUBMITTED,
+        sortOrder: 1,
+        isInitial: true,
+      });
 
-    const initials = (
-      await statuses.list(WorkflowKind.ORDER, restaurant.id)
-    ).filter((status) => status.isInitial);
-    expect(initials.map((status) => status.id)).toEqual([alternative.id]);
-    await expect(
-      database.dataSource.query(
-        `UPDATE order_statuses SET is_initial = true WHERE restaurant_id = $1 AND code = 'SUBMITTED'`,
-        [restaurant.id],
-      ),
-    ).rejects.toThrow(/uq_order_statuses_initial/);
-    await expect(
-      statuses.update(WorkflowKind.ORDER, alternative.id, { isActive: false }),
-    ).rejects.toThrow(RequiredWorkflowStatusError);
-  });
+      const initials = (
+        await statuses.list(WorkflowKind.ORDER, restaurant.id)
+      ).filter((status) => status.isInitial);
+      expect(initials.map((status) => status.id)).toEqual([alternative.id]);
+      await expect(
+        database.dataSource.query(
+          `UPDATE order_statuses SET is_initial = true WHERE restaurant_id = $1 AND code = 'SUBMITTED'`,
+          [restaurant.id],
+        ),
+      ).rejects.toThrow(/uq_order_statuses_initial/);
+      await expect(
+        statuses.update(WorkflowKind.ORDER, alternative.id, {
+          isActive: false,
+        }),
+      ).rejects.toThrow(RequiredWorkflowStatusError);
+    },
+  );
 
   it('4. deactivates a used status without breaking the records that use it', async () => {
     const { restaurant, table, product } = await createRestaurant('Horno');
@@ -329,87 +336,103 @@ describe('Configurable statuses and service types', () => {
     expect(balance.outstanding).toBe(0);
   });
 
-  it('10. lets a pending payment reserve the balance only when its status says so', async () => {
-    const { table, product } = await createRestaurant('Reserva');
-    const attention = await get(AttentionOpeningService).open({
-      fulfillmentMode: FulfillmentMode.DINE_IN,
-      diningTableId: table.id,
-    });
-    await orderOneDish(attention.id, product.id);
-    const pending = await get(PaymentRegistrationService).register({
-      attentionId: attention.id,
-      requestId: randomUUID(),
-      method: PaymentMethod.CARD,
-      mode: AllocationMode.FULL,
-      provider: { code: 'test_gateway' },
-    });
-    expect(pending.payment.status).toBe('PENDING');
-    let balance = await get(PaymentsService).balance(attention.id);
-    expect([balance.reserved, balance.outstanding]).toEqual([40, 0]);
-    await expect(
-      get(PaymentRegistrationService).register({
+  // Flips a catalog flag with SQL.
+  it.skipIf(onAzureTable)(
+    '10. lets a pending payment reserve the balance only when its status says so',
+    async () => {
+      const { table, product } = await createRestaurant('Reserva');
+      const attention = await get(AttentionOpeningService).open({
+        fulfillmentMode: FulfillmentMode.DINE_IN,
+        diningTableId: table.id,
+      });
+      await orderOneDish(attention.id, product.id);
+      const pending = await get(PaymentRegistrationService).register({
+        attentionId: attention.id,
+        requestId: randomUUID(),
+        method: PaymentMethod.CARD,
+        mode: AllocationMode.FULL,
+        provider: { code: 'test_gateway' },
+      });
+      expect(pending.payment.status).toBe('PENDING');
+      let balance = await get(PaymentsService).balance(attention.id);
+      expect([balance.reserved, balance.outstanding]).toEqual([40, 0]);
+      await expect(
+        get(PaymentRegistrationService).register({
+          attentionId: attention.id,
+          requestId: randomUUID(),
+          method: PaymentMethod.CASH,
+          mode: AllocationMode.FULL,
+        }),
+      ).rejects.toThrow(NothingToPayError);
+
+      await database.dataSource.query(
+        `UPDATE payment_statuses SET reserves_balance = false WHERE code = 'PENDING'`,
+      );
+      try {
+        balance = await get(PaymentsService).balance(attention.id);
+        expect([balance.reserved, balance.outstanding]).toEqual([0, 40]);
+      } finally {
+        await database.dataSource.query(
+          `UPDATE payment_statuses SET reserves_balance = true WHERE code = 'PENDING'`,
+        );
+      }
+    },
+  );
+
+  // Inserts an invalid allocation with SQL to hit the CHECK constraint.
+  it.skipIf(onAzureTable)(
+    '11. allocates each payment line to a dish or to the delivery fee, never both',
+    async () => {
+      const { restaurant, product } = await createRestaurant('Envío');
+      const delivery = await serviceType(
+        restaurant.id,
+        FulfillmentMode.DELIVERY,
+      );
+      await get(ServiceTypesService).update(delivery.id, {
+        isActive: true,
+        deliveryFee: 7.5,
+      });
+      const attention = await get(AttentionOpeningService).open({
+        serviceTypeId: delivery.id,
+        fulfillment: {
+          customerName: 'Ana',
+          customerPhone: '999',
+          deliveryAddress: 'Calle 1',
+        },
+      });
+      await orderOneDish(attention.id, product.id);
+      const { payment } = await get(PaymentRegistrationService).register({
         attentionId: attention.id,
         requestId: randomUUID(),
         method: PaymentMethod.CASH,
         mode: AllocationMode.FULL,
-      }),
-    ).rejects.toThrow(NothingToPayError);
+      });
 
-    await database.dataSource.query(
-      `UPDATE payment_statuses SET reserves_balance = false WHERE code = 'PENDING'`,
-    );
-    try {
-      balance = await get(PaymentsService).balance(attention.id);
-      expect([balance.reserved, balance.outstanding]).toEqual([0, 40]);
-    } finally {
-      await database.dataSource.query(
-        `UPDATE payment_statuses SET reserves_balance = true WHERE code = 'PENDING'`,
+      const detail = await get(AttentionQueriesService).getDetail(attention.id);
+      const fee = payment.allocations.find(
+        (allocation) => allocation.concept === AllocationConcept.DELIVERY_FEE,
       );
-    }
-  });
+      expect(payment.amount).toBe(47.5);
+      expect(fee).toMatchObject({ amount: 7.5, orderItemId: null });
+      expect(fee?.fulfillmentId).toBe(detail.fulfillment?.id);
 
-  it('11. allocates each payment line to a dish or to the delivery fee, never both', async () => {
-    const { restaurant, product } = await createRestaurant('Envío');
-    const delivery = await serviceType(restaurant.id, FulfillmentMode.DELIVERY);
-    await get(ServiceTypesService).update(delivery.id, {
-      isActive: true,
-      deliveryFee: 7.5,
-    });
-    const attention = await get(AttentionOpeningService).open({
-      serviceTypeId: delivery.id,
-      fulfillment: {
-        customerName: 'Ana',
-        customerPhone: '999',
-        deliveryAddress: 'Calle 1',
-      },
-    });
-    await orderOneDish(attention.id, product.id);
-    const { payment } = await get(PaymentRegistrationService).register({
-      attentionId: attention.id,
-      requestId: randomUUID(),
-      method: PaymentMethod.CASH,
-      mode: AllocationMode.FULL,
-    });
-
-    const detail = await get(AttentionQueriesService).getDetail(attention.id);
-    const fee = payment.allocations.find(
-      (allocation) => allocation.concept === AllocationConcept.DELIVERY_FEE,
-    );
-    expect(payment.amount).toBe(47.5);
-    expect(fee).toMatchObject({ amount: 7.5, orderItemId: null });
-    expect(fee?.fulfillmentId).toBe(detail.fulfillment?.id);
-
-    const insert = (orderItemId: string | null, fulfillmentId: string | null) =>
-      database.dataSource.query(
-        `INSERT INTO payment_allocations (payment_id, concept, order_item_id, fulfillment_id, allocated_amount)
+      const insert = (
+        orderItemId: string | null,
+        fulfillmentId: string | null,
+      ) =>
+        database.dataSource.query(
+          `INSERT INTO payment_allocations (payment_id, concept, order_item_id, fulfillment_id, allocated_amount)
          VALUES ($1, 'DELIVERY_FEE', $2, $3, 1)`,
-        [payment.id, orderItemId, fulfillmentId],
+          [payment.id, orderItemId, fulfillmentId],
+        );
+      await expect(
+        insert(detail.items[0].id, detail.fulfillment!.id),
+      ).rejects.toThrow(/chk_allocations_target/);
+      await expect(insert(null, null)).rejects.toThrow(
+        /chk_allocations_target/,
       );
-    await expect(
-      insert(detail.items[0].id, detail.fulfillment!.id),
-    ).rejects.toThrow(/chk_allocations_target/);
-    await expect(insert(null, null)).rejects.toThrow(/chk_allocations_target/);
-  });
+    },
+  );
 
   it('12. never leaves a cancelled attention with an active delivery', async () => {
     const { restaurant } = await createRestaurant('Carrera');

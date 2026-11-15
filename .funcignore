@@ -18,3 +18,4 @@ docker-compose.yml
 .oxlintrc.json
 .prettierrc
 .azurite
+azure-deploy.zip

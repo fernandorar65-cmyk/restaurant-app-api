@@ -1,6 +1,6 @@
 # Despliegue en Azure Functions (pago por consumo)
 
-**Cada endpoint es su propia función HTTP** (214 hoy), con su ruta y sus métodos, y aparece por separado en el portal con sus ejecuciones, errores y tiempos. Por ejemplo, `GET /products/:id` es la función `Products_findOne`, con ruta `products/{id}` y métodos GET y HEAD. El nombre sigue el formato `<Controlador>_<método>`. Además están `Docs_ui` y `Docs_json` (Swagger, solo si `SWAGGER_ENABLED` no es `false`) y el timer `errorLogRetention`.
+**Cada endpoint es su propia función HTTP** (214 hoy; 217 funciones en total), con su ruta y sus métodos, y aparece por separado en el portal con sus ejecuciones, errores y tiempos. Por ejemplo, `GET /products/:id` es la función `Products_findOne`, con ruta `products/{id}` y métodos GET y HEAD. El nombre sigue el formato `<Controlador>_<método>`. Además están `Docs_ui` y `Docs_json` (Swagger, solo si `SWAGGER_ENABLED` no es `false`) y el timer `errorLogRetention`.
 
 La lista se genera al arrancar a partir de los decoradores de los controladores (`src/azure/endpoint-routes.ts`), así que **un endpoint nuevo se publica como función sin tocar nada**.
 
@@ -33,6 +33,8 @@ Las rutas no cambian: `host.json` quita el prefijo `/api` que Azure agrega por d
 | Variables para correr con `func start` | `local.settings.example.json` → copiar a `local.settings.json` |
 
 La limpieza diaria de `error_logs` ya no usa `setInterval` dentro de Functions: la hace el timer `errorLogRetention` todos los días a las **03:00 UTC**. En el servidor local sigue igual que antes.
+
+> **Beta sin Postgres:** con `DB_PROVIDER=azure-table` la API guarda todo en Azure Table Storage (puede ser la misma storage account de la Function App) y no hacen falta el servidor de Postgres, PgBouncer ni las migraciones. Ver [azure-table-storage.md](azure-table-storage.md). Lo que sigue describe el despliegue con Postgres, el recomendado para producción.
 
 ## 1. Recursos a crear
 
@@ -94,6 +96,7 @@ Van en *Function App → Settings → Environment variables* o con `az functiona
 | `DB_DATABASE` | `restaurant_api` | |
 | `DB_SSL` | `true` | Azure exige TLS. |
 | `DB_POOL_MAX` | `2` | Conexiones por instancia. Con muchas instancias, un pool grande agota el Postgres. |
+| `DB_QUERY_TIMEOUT_MS` | `30000` (opcional) | Una consulta que tarde más falla en vez de colgar la función. Protege de conexiones que Azure cortó en silencio mientras la instancia estaba congelada. |
 | `DB_SYNCHRONIZE` | `false` | El esquema lo manejan las migraciones. |
 | `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | secretos largos y aleatorios, distintos entre sí | `openssl rand -base64 48`. Mejor aún: referencias a Key Vault. |
 | `PUBLIC_APP_URL` | URL pública del front del comensal | Los QR apuntan a `<PUBLIC_APP_URL>/t/<token>`. |
@@ -133,13 +136,13 @@ Se compila en local o en CI y se sube el paquete ya armado: `dist/`, `node_modul
 ### Manual (zip)
 
 ```bash
-npm ci
-npm run build
-npm prune --omit=dev
-zip -r app.zip dist node_modules host.json package.json
-az functionapp deployment source config-zip -g $RG -n $APP --src app.zip
-npm ci   # recupera las dependencias de desarrollo en tu máquina
+npm run package:azure                     # arma azure-deploy.zip (~40 MB) sin tocar tu node_modules
+az functionapp deployment source config-zip -g $RG -n $APP --src azure-deploy.zip
 ```
+
+`scripts/package-azure.sh` compila, instala solo las dependencias de producción en una carpeta temporal y comprime `dist`, `node_modules`, `host.json` y `package.json`. Las dependencias de producción son JavaScript puro, así que el zip armado en macOS sirve para el Linux de Azure.
+
+No uses `func azure functionapp publish` sin más: haría un build remoto, y `src/` no se sube (`.funcignore`).
 
 ### GitHub Actions
 

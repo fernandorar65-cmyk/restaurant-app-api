@@ -1,3 +1,4 @@
+import { onAzureTable } from '../support/test-database.js';
 import 'dotenv/config';
 import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
@@ -89,7 +90,7 @@ const connection = {
   password: process.env.DB_PASSWORD ?? 'postgres',
 };
 
-describe('Database model (TypeORM entities)', () => {
+describe.skipIf(onAzureTable)('Database model (TypeORM entities)', () => {
   const databaseName = `restaurant_api_entities_${randomBytes(4).toString('hex')}`;
   let admin: DataSource;
   let dataSource: DataSource;

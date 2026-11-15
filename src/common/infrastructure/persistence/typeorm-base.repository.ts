@@ -6,6 +6,7 @@ import type {
   Repository,
 } from 'typeorm';
 import type { Page, PageRequest } from '../../domain/pagination.js';
+import { TableRepository } from './azure-table/table-repository.js';
 import { TypeOrmTransactionContext } from './typeorm-transaction-runner.js';
 
 /**
@@ -51,6 +52,11 @@ export abstract class TypeOrmBaseRepository<
     id: string,
     tx: unknown,
   ): Promise<TDomain | null> {
+    const repository: unknown = this.getRepository(tx);
+    if (repository instanceof TableRepository) {
+      await repository.lockRow(id);
+      return this.findById(id, tx);
+    }
     const locked = await this.getRepository(tx)
       .createQueryBuilder('row')
       .select('row.id')

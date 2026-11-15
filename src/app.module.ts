@@ -9,6 +9,8 @@ import { EventsModule } from './common/infrastructure/events/events.module.js';
 import { AccessModule } from './common/infrastructure/http/access/access.module.js';
 import { AuthorizationGuard } from './common/infrastructure/http/access/authorization.guard.js';
 import { buildTypeOrmOptions } from './common/infrastructure/persistence/database/typeorm.config.js';
+import { AzureTableModule } from './common/infrastructure/persistence/azure-table/azure-table.module.js';
+import { isAzureTable } from './common/infrastructure/persistence/persistence-provider.js';
 import { IamModule } from './iam/iam.module.js';
 import { AuthGuard } from './iam/infrastructure/http/guards/auth.guard.js';
 import { PlatformAdminGuard } from './iam/infrastructure/http/guards/platform-admin.guard.js';
@@ -24,10 +26,13 @@ import { PaymentsModule } from './payments/payments.module.js';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnvironment }),
-    TypeOrmModule.forRootAsync({
-      inject: [ConfigService],
-      useFactory: buildTypeOrmOptions,
-    }),
+    // DB_PROVIDER=azure-table (beta) swaps Postgres for Azure Table Storage.
+    isAzureTable()
+      ? AzureTableModule.forRoot()
+      : TypeOrmModule.forRootAsync({
+          inject: [ConfigService],
+          useFactory: buildTypeOrmOptions,
+        }),
     EventsModule,
     AccessModule,
     IamModule,

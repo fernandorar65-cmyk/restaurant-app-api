@@ -44,6 +44,8 @@ import { TRANSACTION_RUNNER } from '../common/application/ports/transaction-runn
 import { TypeOrmTransactionRunner } from '../common/infrastructure/persistence/typeorm-transaction-runner.js';
 import { RESTAURANT_DIRECTORY } from './application/ports/restaurant-directory.port.js';
 import { InternalRestaurantDirectoryAdapter } from './infrastructure/lookups/internal-restaurant-directory.adapter.js';
+import { TableProductRepository } from './infrastructure/persistence/azure-table/table-product.repository.js';
+import { byProvider } from '../common/infrastructure/persistence/persistence-provider.js';
 
 @Module({
   imports: [
@@ -78,7 +80,10 @@ import { InternalRestaurantDirectoryAdapter } from './infrastructure/lookups/int
     CartValidationService,
     StorefrontService,
     { provide: CATEGORY_REPOSITORY, useClass: TypeOrmCategoryRepository },
-    { provide: PRODUCT_REPOSITORY, useClass: TypeOrmProductRepository },
+    {
+      provide: PRODUCT_REPOSITORY,
+      useClass: byProvider(TypeOrmProductRepository, TableProductRepository),
+    },
     {
       provide: PRODUCT_CATEGORY_REPOSITORY,
       useClass: TypeOrmProductCategoryRepository,

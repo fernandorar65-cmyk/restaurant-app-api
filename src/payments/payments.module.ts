@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AttentionModule } from '../attention/attention.module.js';
 import { TRANSACTION_RUNNER } from '../common/application/ports/transaction-runner.port.js';
+import { byProvider } from '../common/infrastructure/persistence/persistence-provider.js';
 import { TypeOrmTransactionRunner } from '../common/infrastructure/persistence/typeorm-transaction-runner.js';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { PaymentsLedgerModule } from './payments-ledger.module.js';
@@ -34,6 +35,7 @@ import {
   TypeOrmProviderEventRepository,
   TypeOrmProviderStatusMappingRepository,
 } from './infrastructure/persistence/typeorm/repositories/typeorm-payment-catalog.repositories.js';
+import { TablePaymentRepository } from './infrastructure/persistence/azure-table/table-payment.repository.js';
 import { TypeOrmPaymentRepository } from './infrastructure/persistence/typeorm/repositories/typeorm-payment.repository.js';
 
 /**
@@ -66,13 +68,22 @@ import { TypeOrmPaymentRepository } from './infrastructure/persistence/typeorm/r
     PaymentsService,
     PaymentCatalogService,
     ProviderEventsService,
-    { provide: PAYMENT_REPOSITORY, useClass: TypeOrmPaymentRepository },
-    { provide: PAYMENT_STATUS_REPOSITORY, useClass: TypeOrmPaymentStatusRepository },
+    {
+      provide: PAYMENT_REPOSITORY,
+      useClass: byProvider(TypeOrmPaymentRepository, TablePaymentRepository),
+    },
+    {
+      provide: PAYMENT_STATUS_REPOSITORY,
+      useClass: TypeOrmPaymentStatusRepository,
+    },
     {
       provide: PROVIDER_STATUS_MAPPING_REPOSITORY,
       useClass: TypeOrmProviderStatusMappingRepository,
     },
-    { provide: PROVIDER_EVENT_REPOSITORY, useClass: TypeOrmProviderEventRepository },
+    {
+      provide: PROVIDER_EVENT_REPOSITORY,
+      useClass: TypeOrmProviderEventRepository,
+    },
     { provide: ATTENTION_BILLING, useClass: InternalAttentionBillingAdapter },
     { provide: TRANSACTION_RUNNER, useClass: TypeOrmTransactionRunner },
   ],

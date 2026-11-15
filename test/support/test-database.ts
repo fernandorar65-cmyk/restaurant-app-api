@@ -5,6 +5,14 @@ import { DataSource } from 'typeorm';
 import type { MigrationInterface } from 'typeorm';
 import { entities } from '../../src/common/infrastructure/persistence/database/entities.js';
 import { migrations } from '../../src/common/infrastructure/persistence/database/migrations.js';
+import { TableStore } from '../../src/common/infrastructure/persistence/azure-table/table-store.js';
+
+/**
+ * DB_PROVIDER=azure-table runs the suites on Azure Table Storage (Azurite
+ * locally): a "database" is then a table prefix, dropped at the end.
+ * Suites about Postgres itself (migrations, SQL) skip with this flag.
+ */
+export const onAzureTable = process.env.DB_PROVIDER === 'azure-table';
 
 // Throwaway databases on the docker-compose Postgres (see .env).
 export const connection = {
@@ -29,6 +37,9 @@ export async function createTestDatabase(
   prefix: string,
   options: { migrations?: (new () => MigrationInterface)[] } = {},
 ): Promise<TestDatabase> {
+  if (onAzureTable) {
+    return createTablePrefix();
+  }
   const name = `${prefix}_${randomBytes(4).toString('hex')}`;
   const admin = await new DataSource({
     ...connection,
@@ -55,4 +66,22 @@ export async function createTestDatabase(
     },
   };
   return database;
+}
+
+/** Azure Table "database": a unique table prefix the app picks up. */
+function createTablePrefix(): TestDatabase {
+  const name = `t${randomBytes(5).toString('hex')}`;
+  process.env.AZURE_TABLES_PREFIX = name;
+  return {
+    name,
+    get dataSource(): DataSource {
+      throw new Error('No SQL DataSource with DB_PROVIDER=azure-table');
+    },
+    async drop() {
+      await new TableStore(
+        process.env.AZURE_TABLES_CONNECTION_STRING ?? 'UseDevelopmentStorage=true',
+        name,
+      ).dropTables();
+    },
+  };
 }

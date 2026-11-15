@@ -45,6 +45,9 @@ import { TypeOrmInventoryMovementRepository } from './infrastructure/persistence
 import { TypeOrmProductRecipeRepository } from './infrastructure/persistence/typeorm/repositories/typeorm-product-recipe.repository.js';
 import { TypeOrmRestaurantSupplyRepository } from './infrastructure/persistence/typeorm/repositories/typeorm-restaurant-supply.repository.js';
 import { TypeOrmSupplyRepository } from './infrastructure/persistence/typeorm/repositories/typeorm-supply.repository.js';
+import { TableRestaurantSupplyRepository } from './infrastructure/persistence/azure-table/table-restaurant-supply.repository.js';
+import { TableInventoryMovementRepository } from './infrastructure/persistence/azure-table/table-inventory-movement.repository.js';
+import { byProvider } from '../common/infrastructure/persistence/persistence-provider.js';
 
 /**
  * Inventory in three levels: organization supplies (master catalog), stock
@@ -82,19 +85,41 @@ import { TypeOrmSupplyRepository } from './infrastructure/persistence/typeorm/re
     ProductRecipesService,
     StockConsumptionService,
     OrderItemPreparationStartedListener,
-    { provide: INVENTORY_CATALOG_REPOSITORY, useClass: TypeOrmInventoryCatalogRepository },
-    { provide: INVENTORY_CATEGORY_REPOSITORY, useClass: TypeOrmInventoryCategoryRepository },
+    {
+      provide: INVENTORY_CATALOG_REPOSITORY,
+      useClass: TypeOrmInventoryCatalogRepository,
+    },
+    {
+      provide: INVENTORY_CATEGORY_REPOSITORY,
+      useClass: TypeOrmInventoryCategoryRepository,
+    },
     { provide: SUPPLY_REPOSITORY, useClass: TypeOrmSupplyRepository },
-    { provide: RESTAURANT_SUPPLY_REPOSITORY, useClass: TypeOrmRestaurantSupplyRepository },
-    { provide: INVENTORY_MOVEMENT_REPOSITORY, useClass: TypeOrmInventoryMovementRepository },
-    { provide: PRODUCT_RECIPE_REPOSITORY, useClass: TypeOrmProductRecipeRepository },
+    {
+      provide: RESTAURANT_SUPPLY_REPOSITORY,
+      useClass: byProvider(
+        TypeOrmRestaurantSupplyRepository,
+        TableRestaurantSupplyRepository,
+      ),
+    },
+    {
+      provide: INVENTORY_MOVEMENT_REPOSITORY,
+      useClass: byProvider(
+        TypeOrmInventoryMovementRepository,
+        TableInventoryMovementRepository,
+      ),
+    },
+    {
+      provide: PRODUCT_RECIPE_REPOSITORY,
+      useClass: TypeOrmProductRecipeRepository,
+    },
     { provide: PRODUCT_LOOKUP, useClass: InternalProductLookupAdapter },
     { provide: TRANSACTION_RUNNER, useClass: TypeOrmTransactionRunner },
     {
       provide: INVENTORY_SETTINGS,
       inject: [ConfigService],
       useFactory: (config: ConfigService): InventorySettings => ({
-        autoConsumption: config.get<string>('INVENTORY_AUTO_CONSUMPTION') === 'true',
+        autoConsumption:
+          config.get<string>('INVENTORY_AUTO_CONSUMPTION') === 'true',
       }),
     },
   ],

@@ -43,10 +43,31 @@ describe('validateEnvironment: database and docs flags', () => {
       validateEnvironment({
         ...base,
         DB_POOL_MAX: '2',
+        DB_QUERY_TIMEOUT_MS: '15000',
         DB_SSL: 'true',
         SWAGGER_ENABLED: 'false',
       }),
     ).not.toThrow();
+  });
+
+  it('accepts azure-table with its connection string and rejects it without', () => {
+    expect(() =>
+      validateEnvironment({
+        ...base,
+        DB_PROVIDER: 'azure-table',
+        AZURE_TABLES_CONNECTION_STRING: 'UseDevelopmentStorage=true',
+        AZURE_TABLES_PREFIX: 'qa',
+      }),
+    ).not.toThrow();
+    expect(() =>
+      validateEnvironment({ ...base, DB_PROVIDER: 'azure-table' }),
+    ).toThrow(/AZURE_TABLES_CONNECTION_STRING/);
+    expect(() =>
+      validateEnvironment({ ...base, DB_PROVIDER: 'mysql' }),
+    ).toThrow(/DB_PROVIDER/);
+    expect(() =>
+      validateEnvironment({ ...base, AZURE_TABLES_PREFIX: '1-bad' }),
+    ).toThrow(/AZURE_TABLES_PREFIX/);
   });
 
   it('rejects a bad pool size or flag', () => {
@@ -56,5 +77,8 @@ describe('validateEnvironment: database and docs flags', () => {
     expect(() => validateEnvironment({ ...base, DB_SSL: 'yes' })).toThrow(
       /DB_SSL/,
     );
+    expect(() =>
+      validateEnvironment({ ...base, DB_QUERY_TIMEOUT_MS: '50' }),
+    ).toThrow(/DB_QUERY_TIMEOUT_MS/);
   });
 });

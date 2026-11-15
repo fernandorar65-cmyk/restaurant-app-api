@@ -30,6 +30,9 @@ import { TypeOrmRefreshTokenRepository } from './infrastructure/persistence/type
 import { TypeOrmUserRepository } from './infrastructure/persistence/typeorm/repositories/typeorm-user.repository.js';
 import { JwtTokenIssuer } from './infrastructure/security/jwt-token-issuer.js';
 import { MembershipActorResolver } from './infrastructure/security/membership-actor-resolver.js';
+import { TableMembershipActorResolver } from './infrastructure/persistence/azure-table/table-membership-actor-resolver.js';
+import { byProvider } from '../common/infrastructure/persistence/persistence-provider.js';
+import { TableRefreshTokenRepository } from './infrastructure/persistence/azure-table/table-refresh-token.repository.js';
 
 /**
  * Users and authentication: the part of IAM that does not depend on
@@ -62,7 +65,10 @@ import { MembershipActorResolver } from './infrastructure/security/membership-ac
     },
     {
       provide: REFRESH_TOKEN_REPOSITORY,
-      useClass: TypeOrmRefreshTokenRepository,
+      useClass: byProvider(
+        TypeOrmRefreshTokenRepository,
+        TableRefreshTokenRepository,
+      ),
     },
     {
       provide: PASSWORD_RESET_TOKEN_REPOSITORY,
@@ -70,7 +76,13 @@ import { MembershipActorResolver } from './infrastructure/security/membership-ac
     },
     { provide: PASSWORD_HASHER, useClass: ScryptPasswordHasher },
     { provide: TOKEN_ISSUER, useClass: JwtTokenIssuer },
-    { provide: ACTOR_RESOLVER, useClass: MembershipActorResolver },
+    {
+      provide: ACTOR_RESOLVER,
+      useClass: byProvider(
+        MembershipActorResolver,
+        TableMembershipActorResolver,
+      ),
+    },
     {
       provide: PASSWORD_RESET_NOTIFIER,
       useClass: ConsolePasswordResetNotifierAdapter,

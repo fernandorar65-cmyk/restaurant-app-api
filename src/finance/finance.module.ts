@@ -33,6 +33,8 @@ import { FinancialReportsService } from './application/reports/financial-reports
 import { ReportsController } from './infrastructure/http/controllers/reports.controller.js';
 import { TRANSACTION_RUNNER } from '../common/application/ports/transaction-runner.port.js';
 import { TypeOrmTransactionRunner } from '../common/infrastructure/persistence/typeorm-transaction-runner.js';
+import { TableExpenseRepository } from './infrastructure/persistence/azure-table/table-expense.repository.js';
+import { byProvider } from '../common/infrastructure/persistence/persistence-provider.js';
 
 @Module({
   imports: [
@@ -63,9 +65,15 @@ import { TypeOrmTransactionRunner } from '../common/infrastructure/persistence/t
       provide: EXPENSE_CATEGORY_REPOSITORY,
       useClass: TypeOrmExpenseCategoryRepository,
     },
-    { provide: EXPENSE_REPOSITORY, useClass: TypeOrmExpenseRepository },
+    {
+      provide: EXPENSE_REPOSITORY,
+      useClass: byProvider(TypeOrmExpenseRepository, TableExpenseRepository),
+    },
     { provide: TRANSACTION_RUNNER, useClass: TypeOrmTransactionRunner },
-    { provide: DAILY_CLOSURE_REPOSITORY, useClass: TypeOrmDailyClosureRepository },
+    {
+      provide: DAILY_CLOSURE_REPOSITORY,
+      useClass: TypeOrmDailyClosureRepository,
+    },
     { provide: SALES_REPORT, useClass: InternalSalesReportAdapter },
     { provide: ATTENTION_STATS, useClass: InternalAttentionStatsAdapter },
   ],

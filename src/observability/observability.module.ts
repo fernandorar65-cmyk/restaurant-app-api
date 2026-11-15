@@ -6,6 +6,8 @@ import { PlatformErrorLogsController } from './infrastructure/http/controllers/p
 import { ErrorLogOrmEntity } from './infrastructure/persistence/typeorm/entities/error-log.orm-entity.js';
 import { TypeOrmErrorLogRepository } from './infrastructure/persistence/typeorm/repositories/typeorm-error-log.repository.js';
 import { ErrorLogRetentionTask } from './infrastructure/scheduling/error-log-retention.task.js';
+import { TableErrorLogRepository } from './infrastructure/persistence/azure-table/table-error-log.repository.js';
+import { byProvider } from '../common/infrastructure/persistence/persistence-provider.js';
 
 /**
  * Errors logged by the application, stored in error_logs. main.ts attaches
@@ -17,7 +19,10 @@ import { ErrorLogRetentionTask } from './infrastructure/scheduling/error-log-ret
   providers: [
     ErrorLogsService,
     ErrorLogRetentionTask,
-    { provide: ERROR_LOG_REPOSITORY, useClass: TypeOrmErrorLogRepository },
+    {
+      provide: ERROR_LOG_REPOSITORY,
+      useClass: byProvider(TypeOrmErrorLogRepository, TableErrorLogRepository),
+    },
   ],
   exports: [ErrorLogsService],
 })

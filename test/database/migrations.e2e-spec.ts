@@ -5,8 +5,7 @@ import { InitialSchema1761955200000 } from '../../src/common/infrastructure/pers
 import {
   connection,
   createTestDatabase,
-  type TestDatabase,
-} from '../support/test-database.js';
+  type TestDatabase, onAzureTable } from '../support/test-database.js';
 
 // TypeORM always reports this jsonb default as changed (it compares '{}' with
 // '{}'::jsonb); it is not a real difference.
@@ -20,7 +19,7 @@ async function pendingSchemaChanges(dataSource: DataSource): Promise<string[]> {
     .filter((query) => !KNOWN_FALSE_POSITIVE.test(query));
 }
 
-describe('Migrations', () => {
+describe.skipIf(onAzureTable)('Migrations', () => {
   it('build exactly the schema of the entities on an empty database', async () => {
     const database = await createTestDatabase(
       'restaurant_api_migrations_fresh',

@@ -4,6 +4,7 @@ import {
   createProduct,
   createTableWithQr,
   createTestApp,
+  openStaffOrder,
   registerOwner,
   type Owner,
   type TestApp,
@@ -45,19 +46,15 @@ describe('Operations: floor plan, timeline and bulk status changes', () => {
       })
       .expect(201);
 
-    const opened = await http()
-      .post('/api/v1/attentions')
-      .send({
-        qrToken: table.qrToken,
-        requestId: randomUUID(),
-        items: [
-          { productId: lomo, quantity: 1 },
-          { productId: chicha, quantity: 2 },
-        ],
-      })
-      .expect(201);
-    attentionId = opened.body.data.id;
-    items = opened.body.data.orders[0].items;
+    const opened = await openStaffOrder(testApp, owner, {
+      tableId: table.tableId,
+      items: [
+        { productId: lomo, quantity: 1 },
+        { productId: chicha, quantity: 2 },
+      ],
+    });
+    attentionId = opened.attentionId;
+    items = opened.items;
   });
 
   afterAll(async () => {

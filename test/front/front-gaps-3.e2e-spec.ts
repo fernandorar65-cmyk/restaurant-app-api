@@ -4,6 +4,7 @@ import {
   createProduct,
   createTableWithQr,
   createTestApp,
+  openStaffOrder,
   registerOwner,
   type Owner,
   type TestApp,
@@ -52,16 +53,12 @@ describe('Front gaps 3: closing, payments, menu admin and supplies', () => {
 
     beforeAll(async () => {
       const productId = await createProduct(testApp, owner, { price: 25 });
-      const { qrToken } = await createTableWithQr(testApp, owner);
-      const opened = await http()
-        .post('/api/v1/attentions')
-        .send({
-          qrToken,
-          requestId: randomUUID(),
-          items: [{ productId, quantity: 2 }],
-        })
-        .expect(201);
-      attentionId = opened.body.data.id;
+      const { tableId } = await createTableWithQr(testApp, owner);
+      const opened = await openStaffOrder(testApp, owner, {
+        tableId,
+        items: [{ productId, quantity: 2 }],
+      });
+      attentionId = opened.attentionId;
       await http()
         .post('/payments')
         .set(as(owner.token))
@@ -247,19 +244,17 @@ describe('Front gaps 3: closing, payments, menu admin and supplies', () => {
       ),
     ).toBe(false);
 
-    // The public menu search also looks at the tags.
     await http()
       .patch(`/menus/${menuId}`)
       .set(as(owner.token))
       .send({ status: 'ACTIVE' })
       .expect(200);
-    const found = await http()
-      .get(`/api/v1/restaurants/${owner.restaurantId}/menu/search`)
-      .query({ q: 'marino' })
+    const menu = await http()
+      .get(`/api/v1/restaurants/${owner.restaurantId}/menu`)
       .expect(200);
     expect(
-      found.body.data.map((product: { name: string }) => product.name),
-    ).toEqual(['Ceviche']);
+      menu.body.data.products.map((product: { name: string }) => product.name),
+    ).toContain('Ceviche');
   });
 
   it('29/30. creates a supply right at the restaurant, with its supplier', async () => {

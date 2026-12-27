@@ -4,6 +4,7 @@ import {
   createProduct,
   createTableWithQr,
   createTestApp,
+  openStaffOrder,
   registerOwner,
   type Owner,
   type TestApp,
@@ -18,16 +19,12 @@ describe('Payments: manual status follow-up', () => {
   /** An active attention owing 30 at a new table. */
   async function openAttention(): Promise<string> {
     const productId = await createProduct(testApp, owner, { price: 30 });
-    const { qrToken } = await createTableWithQr(testApp, owner);
-    const response = await http()
-      .post('/api/v1/attentions')
-      .send({
-        qrToken,
-        requestId: randomUUID(),
-        items: [{ productId, quantity: 1 }],
-      })
-      .expect(201);
-    return response.body.data.id;
+    const { tableId } = await createTableWithQr(testApp, owner);
+    const opened = await openStaffOrder(testApp, owner, {
+      tableId,
+      items: [{ productId, quantity: 1 }],
+    });
+    return opened.attentionId;
   }
 
   /** A POS payment of the whole bill, waiting for the voucher. */

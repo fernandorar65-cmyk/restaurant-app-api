@@ -33,9 +33,7 @@ import { DiningTableWithdrawnListener } from './infrastructure/events/dining-tab
 import { FloorPlanController } from './infrastructure/http/controllers/floor-plan.controller.js';
 import { FloorPlanService } from './application/floor-plan/floor-plan.service.js';
 import { CustomerVisitsController } from './infrastructure/http/controllers/customer-visits.controller.js';
-import { CustomerAttentionsController } from './infrastructure/http/controllers/customer-attentions.controller.js';
 import { OrderItemsController } from './infrastructure/http/controllers/order-items.controller.js';
-import { TableQrController } from './infrastructure/http/controllers/table-qr.controller.js';
 import { InternalDiningTableLookupAdapter } from './infrastructure/lookups/internal-dining-table-lookup.adapter.js';
 import { InternalProductLookupAdapter } from './infrastructure/lookups/internal-product-lookup.adapter.js';
 import { InternalTableQrLookupAdapter } from './infrastructure/lookups/internal-table-qr-lookup.adapter.js';
@@ -76,8 +74,6 @@ import { byProvider } from '../common/infrastructure/persistence/persistence-pro
   controllers: [
     AttentionsController,
     OrderItemsController,
-    CustomerAttentionsController,
-    TableQrController,
     CustomerVisitsController,
     FloorPlanController,
   ],

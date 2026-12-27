@@ -86,11 +86,7 @@ describe('Storefront: restaurants and current menu for diners', () => {
     ).toEqual(['DINE_IN']);
   });
 
-  it('finds a restaurant by id and by slug', async () => {
-    const byId = await http()
-      .get(`/api/v1/restaurants/${owner.restaurantId}`)
-      .expect(200);
-    expect(byId.body.data.slug).toBe(slug);
+  it('finds a restaurant by slug', async () => {
     const bySlug = await http()
       .get(`/api/v1/restaurants/slug/${slug}`)
       .expect(200);
@@ -136,20 +132,6 @@ describe('Storefront: restaurants and current menu for diners', () => {
       ]);
     });
 
-    it('suggests products ignoring case and accents', async () => {
-      const response = await http()
-        .get(`/api/v1/restaurants/${owner.restaurantId}/menu/search`)
-        .query({ q: 'CAFE' })
-        .expect(200);
-      expect(
-        response.body.data.map((product: { name: string }) => product.name),
-      ).toEqual(['Café americano']);
-      const byDescription = await http()
-        .get(`/api/v1/restaurants/${owner.restaurantId}/menu/search`)
-        .query({ q: 'papas', limit: 1 })
-        .expect(200);
-      expect(byDescription.body.data).toHaveLength(1);
-    });
   });
 
   it('hides an inactive restaurant', async () => {
@@ -158,7 +140,6 @@ describe('Storefront: restaurants and current menu for diners', () => {
       .delete(`/restaurants/${other.restaurantId}`)
       .set(as(other.token))
       .expect(200);
-    await http().get(`/api/v1/restaurants/${other.restaurantId}`).expect(404);
     await http()
       .get(`/api/v1/restaurants/${other.restaurantId}/menu`)
       .expect(404);

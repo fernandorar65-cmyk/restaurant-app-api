@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
 import { EmployeesService } from '../../src/organizations/application/employees/employees.service.js';
 import {
   as,
   createProduct,
   createTableWithQr,
   createTestApp,
+  openStaffOrder,
   registerCustomer,
   registerOwner,
   type Owner,
@@ -48,16 +48,12 @@ describe('Accounts: diner password, visits and staff profile', () => {
     const diner = await registerCustomer(testApp, 'vera');
     const stranger = await registerCustomer(testApp, 'xavi');
     const productId = await createProduct(testApp, owner, { price: 25 });
-    const { qrToken } = await createTableWithQr(testApp, owner);
-    await http()
-      .post('/api/v1/attentions')
-      .set(as(diner.token))
-      .send({
-        qrToken,
-        requestId: randomUUID(),
-        items: [{ productId, quantity: 2 }],
-      })
-      .expect(201);
+    const { tableId } = await createTableWithQr(testApp, owner);
+    await openStaffOrder(testApp, owner, {
+      tableId,
+      customerUserId: diner.userId,
+      items: [{ productId, quantity: 2 }],
+    });
 
     const visits = await http()
       .get('/api/v1/customer/me/attentions')

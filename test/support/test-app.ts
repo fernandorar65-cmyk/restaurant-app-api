@@ -140,6 +140,39 @@ export async function createTableWithQr(
   };
 }
 
+/** Opens a table attention as staff and submits the first order. */
+export async function openStaffOrder(
+  testApp: TestApp,
+  owner: Owner,
+  input: {
+    tableId: string;
+    items: { productId: string; quantity: number }[];
+    customerUserId?: string;
+  },
+): Promise<{
+  attentionId: string;
+  items: { id: string; version: number; status: string }[];
+}> {
+  const opened = await testApp
+    .http()
+    .post('/attentions')
+    .set(as(owner.token))
+    .send({
+      restaurantId: owner.restaurantId,
+      diningTableId: input.tableId,
+      fulfillmentMode: 'DINE_IN',
+      customerUserId: input.customerUserId,
+    })
+    .expect(201);
+  const order = await testApp
+    .http()
+    .post(`/attentions/${opened.body.data.id}/orders`)
+    .set(as(owner.token))
+    .send({ requestId: randomUUID(), items: input.items })
+    .expect(201);
+  return { attentionId: opened.body.data.id, items: order.body.data.items };
+}
+
 /** A diner account, logged in. */
 export async function registerCustomer(
   testApp: TestApp,

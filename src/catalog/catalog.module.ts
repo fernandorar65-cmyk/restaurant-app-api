@@ -16,7 +16,6 @@ import { MENU_REPOSITORY } from './domain/repositories/menu.repository.js';
 import { PRODUCT_CATEGORY_REPOSITORY } from './domain/repositories/product-category.repository.js';
 import { PRODUCT_INGREDIENT_REPOSITORY } from './domain/repositories/product-ingredient.repository.js';
 import { PRODUCT_REPOSITORY } from './domain/repositories/product.repository.js';
-import { CartValidationController } from './infrastructure/http/controllers/cart-validation.controller.js';
 import { CatalogScopeResolvers } from './infrastructure/http/catalog-scope-resolvers.js';
 import { CategoriesController } from './infrastructure/http/controllers/categories.controller.js';
 import { MenuSectionsController } from './infrastructure/http/controllers/menu-sections.controller.js';
@@ -67,7 +66,6 @@ import { byProvider } from '../common/infrastructure/persistence/persistence-pro
     MenusController,
     MenuSectionsController,
     ProductCompositionController,
-    CartValidationController,
     StorefrontController,
   ],
   providers: [

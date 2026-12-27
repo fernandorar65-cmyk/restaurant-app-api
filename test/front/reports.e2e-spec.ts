@@ -4,6 +4,7 @@ import {
   createProduct,
   createTableWithQr,
   createTestApp,
+  openStaffOrder,
   registerOwner,
   type Owner,
   type TestApp,
@@ -33,24 +34,18 @@ describe('Reports: daily financials and metrics', () => {
     });
 
     // A table orders 2 lomos and 1 chicha, the kitchen serves them, it pays cash and closes.
-    const { qrToken } = await createTableWithQr(testApp, owner);
-    const opened = await http()
-      .post('/api/v1/attentions')
-      .send({
-        qrToken,
-        requestId: randomUUID(),
-        items: [
-          { productId: lomo, quantity: 2 },
-          { productId: chicha, quantity: 1 },
-        ],
-      })
-      .expect(201);
-    const attentionId = opened.body.data.id;
-    const items = opened.body.data.orders[0].items.map(
-      (item: { id: string }) => ({
-        id: item.id,
-      }),
-    );
+    const { tableId } = await createTableWithQr(testApp, owner);
+    const opened = await openStaffOrder(testApp, owner, {
+      tableId,
+      items: [
+        { productId: lomo, quantity: 2 },
+        { productId: chicha, quantity: 1 },
+      ],
+    });
+    const attentionId = opened.attentionId;
+    const items = opened.items.map((item) => ({
+      id: item.id,
+    }));
     for (const status of ['IN_PREPARATION', 'READY', 'SERVED']) {
       await http()
         .post('/order-items/status')

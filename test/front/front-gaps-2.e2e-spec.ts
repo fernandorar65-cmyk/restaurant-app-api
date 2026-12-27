@@ -7,6 +7,7 @@ import {
   createProduct,
   createTableWithQr,
   createTestApp,
+  openStaffOrder,
   registerOwner,
   type Owner,
   type TestApp,
@@ -157,10 +158,6 @@ describe('Front gaps 2: restaurants, room and order board', () => {
       .send({ floorId, code: 'QR-1', name: 'Mesa QR', capacity: 2 })
       .expect(201);
     expect(created.body.data.qrUrl).toContain(created.body.data.qrToken);
-    const resolved = await http()
-      .get(`/api/v1/tables/qr/${created.body.data.qrToken}`)
-      .expect(200);
-    expect(resolved.body.data.table.id).toBe(created.body.data.id);
     const withoutQr = await http()
       .post('/dining-tables')
       .set(as(owner.token))
@@ -177,15 +174,11 @@ describe('Front gaps 2: restaurants, room and order board', () => {
       const productId = await createProduct(testApp, owner, { price: 30 });
       const table = await createTableWithQr(testApp, owner);
       tableId = table.tableId;
-      const opened = await http()
-        .post('/api/v1/attentions')
-        .send({
-          qrToken: table.qrToken,
-          requestId: randomUUID(),
-          items: [{ productId, quantity: 1 }],
-        })
-        .expect(201);
-      attentionId = opened.body.data.id;
+      const opened = await openStaffOrder(testApp, owner, {
+        tableId,
+        items: [{ productId, quantity: 1 }],
+      });
+      attentionId = opened.attentionId;
       await http()
         .post(`/attentions/${attentionId}/orders`)
         .set(as(owner.token))
@@ -234,8 +227,11 @@ describe('Front gaps 2: restaurants, room and order board', () => {
         .get(`/attentions/${attentionId}`)
         .set(as(owner.token))
         .expect(200);
-      const [diners, staff] = detail.body.data.orders;
-      expect(diners.status).toBe('SUBMITTED');
+      const [first, staff] = detail.body.data.orders;
+      expect(first).toMatchObject({
+        status: 'CONFIRMED',
+        submittedByUserId: owner.userId,
+      });
       expect(staff).toMatchObject({
         status: 'CONFIRMED',
         submittedByUserId: owner.userId,

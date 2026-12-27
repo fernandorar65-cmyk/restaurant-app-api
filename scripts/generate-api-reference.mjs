@@ -16,6 +16,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT = join(root, 'docs/endpoints/api-frontend-mobile.md');
+const LIST_OUTPUT = join(root, 'docs/endpoints/endpoints-por-seccion.md');
+const BASE_URL = 'https://restaurant-api-demo-huf9eucheyg3a9de.westus2-01.azurewebsites.net';
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 
 // ---------------------------------------------------------------- input
@@ -589,11 +591,13 @@ const BASICS = `## 1. Lo básico
 
 | Ambiente | URL |
 | --- | --- |
+| **Demo en Azure** | \`https://restaurant-api-demo-huf9eucheyg3a9de.westus2-01.azurewebsites.net\` |
 | Local (\`npm run start:dev\`) | \`http://localhost:3000\` |
 | Local como Azure Functions | \`http://localhost:7071\` |
-| Azure | \`https://<nombre-de-la-function-app>.azurewebsites.net\` |
 
-No hay prefijo global: las rutas de autenticación y del comensal empiezan con \`/api/v1/...\`; las del panel van en la raíz (\`/products\`, \`/attentions\`...). Las rutas de esta guía se usan tal cual sobre la URL base.
+No hay prefijo global: las rutas de autenticación y del comensal empiezan con \`/api/v1/...\`; las del panel van en la raíz (\`/products\`, \`/attentions\`...). Las rutas de esta guía se usan tal cual sobre la URL base: por ejemplo \`GET https://restaurant-api-demo-huf9eucheyg3a9de.westus2-01.azurewebsites.net/api/v1/restaurants\`.
+
+Cómo configurar esa URL en la web y en la app móvil (variables de entorno, \`localhost\` en el emulador, headers): [configurar-api-frontend.md](configurar-api-frontend.md). Swagger para probar en vivo: [\`/docs/\`](https://restaurant-api-demo-huf9eucheyg3a9de.westus2-01.azurewebsites.net/docs/).
 
 ### Formato de las respuestas
 
@@ -687,7 +691,71 @@ Muchas rutas del panel necesitan saber sobre qué organización o sede actúan: 
 
 // ---------------------------------------------------------------- main
 
+/** Short list: one line per endpoint, by section, public or JWT. */
+function renderList(document) {
+  const lines = [
+    '# Endpoints por sección',
+    '',
+    `Todos los endpoints de la API publicada, agrupados por sección, con su URL completa y si son públicos o necesitan JWT. URL base: \`${BASE_URL}\`.`,
+    '',
+    '> Generado desde el código con `npm run docs:api`. Detalle de cada endpoint (parámetros, body, respuesta, errores) en [api-frontend-mobile.md](api-frontend-mobile.md); configuración del front en [configurar-api-frontend.md](configurar-api-frontend.md); prueba en vivo en [Swagger](' + BASE_URL + '/docs/).',
+    '',
+    '**Acceso:**',
+    '',
+    '- **público**: sin token.',
+    '- **público · JWT opcional**: rutas del comensal; con sesión envía `Authorization: Bearer <token>`, sin sesión `X-Guest-Token: <guestToken>`.',
+    '- **JWT**: requiere `Authorization: Bearer <accessToken>` (del login). Si además dice un permiso (p. ej. `catalog.manage`), el rol del usuario debe tenerlo.',
+    '- **JWT · admin plataforma**: solo administradores de ACMR.',
+    '',
+  ];
+  const operations = Object.entries(document.paths).flatMap(([path, item]) =>
+    METHODS.filter((method) => item[method]).map((method) => ({
+      path,
+      method,
+      operation: item[method],
+    })),
+  );
+  const access = (operation) => {
+    const rule = operation['x-access'];
+    const guest = (operation.parameters ?? []).some(
+      (p) => p.in === 'header' && p.name.toLowerCase() === 'x-guest-token',
+    );
+    if (!rule || rule.type === 'public') {
+      return guest ? 'público · JWT opcional' : 'público';
+    }
+    if (rule.type === 'platform') {
+      return 'JWT · admin plataforma';
+    }
+    if (rule.type === 'tenant' && rule.permission) {
+      return `JWT · ${rule.permission}`;
+    }
+    return 'JWT';
+  };
+  let total = 0;
+  PARTS.forEach((part) => {
+    lines.push(`## ${part.title}`, '');
+    for (const [tag, title] of Object.entries(part.tags)) {
+      const ops = operations.filter((op) => op.operation.tags?.[0] === tag);
+      if (ops.length === 0) {
+        continue;
+      }
+      lines.push(`### ${title}`, '');
+      for (const op of ops) {
+        total++;
+        lines.push(
+          `- \`${op.method.toUpperCase()}\` \`${BASE_URL}${op.path}\` **(${access(op.operation)})** — ${op.operation.summary}`,
+        );
+      }
+      lines.push('');
+    }
+  });
+  lines.splice(4, 0, `**${total} endpoints.**`, '');
+  return lines.join('\n');
+}
+
 const document = await loadDocument(process.argv[2]);
 writeFileSync(OUTPUT, render(document));
+writeFileSync(LIST_OUTPUT, renderList(document));
+console.log(`${relative(root, LIST_OUTPUT)} generado`);
 console.log(`${relative(root, OUTPUT)} generado`);
 process.exit(0);
